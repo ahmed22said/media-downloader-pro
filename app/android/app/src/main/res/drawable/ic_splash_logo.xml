@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vector splash mark: blue/purple download arrow. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="144dp"
+    android:height="144dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#2D9CFF"
+        android:pathData="M24,8h60a16,16 0,0 1,16 16v60a16,16 0,0 1,-16 16h-60a16,16 0,0 1,-16 -16v-60a16,16 0,0 1,16 -16z" />
+    <path
+        android:fillColor="#8B5CF6"
+        android:pathData="M54,8h30a16,16 0,0 1,16 16v60a16,16 0,0 1,-16 16h-30z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48,26h12v30l10,-10 8,8 -24,24 -24,-24 8,-8 10,10zM30,84h48v8h-48z" />
+</vector>

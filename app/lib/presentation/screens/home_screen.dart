@@ -1,0 +1,269 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:media_downloader_pro/core/utils/url_validator.dart';
+import 'package:media_downloader_pro/domain/entities/platform_type.dart';
+import 'package:media_downloader_pro/l10n/app_localizations.dart';
+import 'package:media_downloader_pro/presentation/providers.dart';
+import 'package:media_downloader_pro/presentation/screens/analysis_screen.dart';
+import 'package:media_downloader_pro/presentation/screens/premium_screen.dart';
+import 'package:media_downloader_pro/presentation/theme/app_theme.dart';
+import 'package:media_downloader_pro/presentation/widgets/common.dart';
+import 'package:media_downloader_pro/presentation/widgets/task_tile.dart';
+
+class HomeScreen extends ConsumerStatefulWidget {
+  const HomeScreen({super.key, required this.onOpenDownloads});
+  final VoidCallback onOpenDownloads;
+
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  final _urlController = TextEditingController();
+
+  @override
+  void dispose() {
+    _urlController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim() ?? '';
+    if (!mounted) return;
+    if (text.isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(context.l10n.clipboardEmpty)));
+      return;
+    }
+    setState(() => _urlController.text = text);
+  }
+
+  void _analyze() {
+    final url = _urlController.text.trim();
+    if (!UrlValidator.isValidHttpUrl(url)) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(context.l10n.invalidUrl)));
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => AnalysisScreen(url: url)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final tasksAsync = ref.watch(downloadTasksProvider);
+    final premium = ref.watch(settingsProvider).premiumVerified;
+    final detected = _urlController.text.trim().isEmpty
+        ? null
+        : UrlValidator.detectPlatform(_urlController.text.trim());
+
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+          children: [
+            Row(
+              children: [
+                const AppLogo(size: 48),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(l10n.appName,
+                          style: Theme.of(context).textTheme.titleLarge),
+                      Text(
+                        l10n.tagline,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (premium)
+                  const Chip(
+                    avatar: Icon(Icons.workspace_premium_rounded, size: 18),
+                    label: Text('Premium'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      key: const Key('urlField'),
+                      controller: _urlController,
+                      keyboardType: TextInputType.url,
+                      textInputAction: TextInputAction.go,
+                      onSubmitted: (_) => _analyze(),
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        hintText: l10n.pasteUrlHint,
+                        prefixIcon: const Icon(Icons.link_rounded),
+                        suffixIcon: _urlController.text.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.clear_rounded),
+                                onPressed: () =>
+                                    setState(() => _urlController.clear()),
+                              ),
+                      ),
+                    ),
+                    if (detected != null && detected != PlatformType.unknown) ...[
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Chip(
+                          avatar: Icon(platformIcon(detected), size: 18),
+                          label: Text(detected.label),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _paste,
+                            icon: const Icon(Icons.content_paste_rounded),
+                            label: Text(l10n.paste),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: FilledButton.icon(
+                            key: const Key('analyzeButton'),
+                            onPressed: _analyze,
+                            icon: const Icon(Icons.search_rounded),
+                            label: Text(l10n.analyze),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            SectionTitle(l10n.supportedPlatforms),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final platform in PlatformType.values)
+                  if (platform != PlatformType.unknown)
+                    Chip(
+                      avatar: Icon(platformIcon(platform), size: 18),
+                      label: Text(platform.label),
+                    ),
+              ],
+            ),
+            if (!premium) ...[
+              const SizedBox(height: 24),
+              _PremiumCard(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const PremiumScreen()),
+                ),
+              ),
+            ],
+            SectionTitle(
+              l10n.recentDownloads,
+              trailing: TextButton(
+                onPressed: widget.onOpenDownloads,
+                child: Text(l10n.seeAll),
+              ),
+            ),
+            tasksAsync.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (e, _) => Text('$e'),
+              data: (tasks) {
+                if (tasks.isEmpty) {
+                  return Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: EmptyState(
+                        icon: Icons.download_rounded,
+                        message: l10n.noDownloadsYet,
+                        hint: l10n.noDownloadsHint,
+                      ),
+                    ),
+                  );
+                }
+                final recent = [...tasks]
+                  ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+                return Column(
+                  children: [
+                    for (final task in recent.take(5)) ...[
+                      TaskTile(task: task, compact: true),
+                      const SizedBox(height: 10),
+                    ],
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 16),
+            Text(
+              l10n.rightsNotice,
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PremiumCard extends StatelessWidget {
+  const _PremiumCard({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Container(
+      decoration: BoxDecoration(
+        gradient: AppColors.gradient,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        leading: const Icon(Icons.workspace_premium_rounded,
+            color: Colors.white, size: 36),
+        title: Text(l10n.premiumTitle,
+            style: const TextStyle(
+                color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17)),
+        subtitle: Text(l10n.premiumSubtitle,
+            style: const TextStyle(color: Colors.white70)),
+        trailing: FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: Colors.white,
+            foregroundColor: AppColors.purple,
+            minimumSize: const Size(0, 40),
+          ),
+          onPressed: onTap,
+          child: Text(l10n.upgrade),
+        ),
+        onTap: onTap,
+      ),
+    );
+  }
+}

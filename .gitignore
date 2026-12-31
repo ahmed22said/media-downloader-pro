@@ -1,0 +1,8 @@
+.tooling/
+app/build/
+app/.dart_tool/
+backend/.venv/
+backend/.env
+__pycache__/
+*.pyc
+app/android/local.properties
