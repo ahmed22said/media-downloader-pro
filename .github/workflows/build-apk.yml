@@ -15,11 +15,19 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - name: Restore Gradle wrapper jar
+          cache: true
+      - name: Ensure Gradle wrapper jar
+        working-directory: app/android
         run: |
-          curl -sL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-9.5.0-bin.zip
-          unzip -p /tmp/gradle.zip 'gradle-9.5.0/lib/plugins/gradle-wrapper-*.jar' > app/android/gradle/wrapper/gradle-wrapper.jar || unzip -l /tmp/gradle.zip | grep -i wrapper
-          ls -lh app/android/gradle/wrapper/
+          set -euo pipefail
+          JAR=gradle/wrapper/gradle-wrapper.jar
+          if [ -s "$JAR" ]; then
+            echo "wrapper jar present: $(stat -c%s "$JAR") bytes"
+            exit 0
+          fi
+          curl -sSL -o "$JAR" https://raw.githubusercontent.com/gradle/gradle/v8.14.0/gradle/wrapper/gradle-wrapper.jar
+          test -s "$JAR"
+          echo "wrapper jar now: $(stat -c%s "$JAR") bytes"
       - name: Get dependencies
         working-directory: app
         run: flutter pub get
@@ -38,3 +46,4 @@ jobs:
         with:
           name: media-downloader-pro-debug-apk
           path: app/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
