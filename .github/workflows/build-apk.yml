@@ -43,6 +43,8 @@ jobs:
           mkdir -p /tmp/wrapper-gen && cd /tmp/wrapper-gen
           curl -sSL -o gradle.zip "https://services.gradle.org/distributions/gradle-${VER}-bin.zip"
           unzip -q gradle.zip
+          # Gradle refuses to run in a directory that is not a build.
+          : > settings.gradle.kts
           "gradle-${VER}/bin/gradle" wrapper --gradle-version "$VER" --distribution-type bin
           cp gradle/wrapper/gradle-wrapper.jar "$OLDPWD/$JAR"
           cd "$OLDPWD"
