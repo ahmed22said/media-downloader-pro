@@ -33,7 +33,12 @@ jobs:
             echo "wrapper jar ok: $(stat -c%s "$JAR") bytes"
             exit 0
           fi
-          VER=$(sed -n 's|.*/gradle-\(.*\)-bin\.zip|\1|p' gradle/wrapper/gradle-wrapper.properties)
+          DIST=$(sed -n 's|^distributionUrl=||p' gradle/wrapper/gradle-wrapper.properties)
+          VER=$(basename "$DIST" | sed -E 's/^gradle-//; s/-(all|bin)\.zip$//')
+          if [ -z "$VER" ]; then
+            echo "could not read the Gradle version from gradle-wrapper.properties"
+            exit 1
+          fi
           echo "regenerating wrapper jar for Gradle $VER"
           mkdir -p /tmp/wrapper-gen && cd /tmp/wrapper-gen
           curl -sSL -o gradle.zip "https://services.gradle.org/distributions/gradle-${VER}-bin.zip"
