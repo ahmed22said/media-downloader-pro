@@ -22,7 +22,7 @@ jobs:
           ls -lh app/android/gradle/wrapper/
       - name: Get dependencies
         working-directory: app
-        run: flutter pub get
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Analyze
         working-directory: app
         run: flutter analyze --no-fatal-infos
