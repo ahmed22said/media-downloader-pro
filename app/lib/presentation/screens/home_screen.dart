@@ -22,6 +22,44 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   final _urlController = TextEditingController();
+  static const _shareChannel =
+      MethodChannel('com.mediadownloader.pro/share');
+
+  @override
+  void initState() {
+    super.initState();
+    _shareChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onSharedText' && call.arguments is String) {
+        _handleSharedText(call.arguments as String);
+      }
+    });
+    _checkInitialSharedText();
+  }
+
+  Future<void> _checkInitialSharedText() async {
+    try {
+      final text =
+          await _shareChannel.invokeMethod<String>('getInitialSharedText');
+      if (text != null && text.trim().isNotEmpty) {
+        _handleSharedText(text);
+      }
+    } on PlatformException {
+      // Share channel unavailable (e.g. tests); ignore.
+    } on MissingPluginException {
+      // Share channel unavailable (e.g. tests); ignore.
+    }
+  }
+
+  void _handleSharedText(String text) {
+    final url = UrlValidator.extractFirstUrl(text) ?? text.trim();
+    if (!mounted) return;
+    setState(() => _urlController.text = url);
+    if (UrlValidator.isValidHttpUrl(url)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _analyze();
+      });
+    }
+  }
 
   @override
   void dispose() {

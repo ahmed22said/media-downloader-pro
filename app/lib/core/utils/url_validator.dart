@@ -14,6 +14,17 @@ import '../../domain/entities/platform_type.dart';
 class UrlValidator {
   UrlValidator._();
 
+  /// Extracts the first http(s) URL from shared text (share sheets often
+  /// include a caption around the link). Returns null when none is found.
+  static String? extractFirstUrl(String text) {
+    final match = RegExp(r'https?://[^\s]+').firstMatch(text);
+    if (match == null) return null;
+    var url = match.group(0)!;
+    // Trim trailing punctuation that is not part of the URL.
+    url = url.replaceAll(RegExp(r'[\.,;:!?\]\)\}]+$'), '');
+    return url;
+  }
+
   /// Extensions treated as direct media files when the host is not a known
   /// platform (or platform CDN) domain.
   static const Set<String> directMediaExtensions = {
