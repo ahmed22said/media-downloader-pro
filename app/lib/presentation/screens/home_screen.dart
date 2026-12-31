@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:media_downloader_pro/core/utils/url_validator.dart';
 import 'package:media_downloader_pro/domain/entities/platform_type.dart';
+import 'package:media_downloader_pro/domain/repositories/media_repository.dart';
 import 'package:media_downloader_pro/l10n/app_localizations.dart';
 import 'package:media_downloader_pro/presentation/providers.dart';
 import 'package:media_downloader_pro/presentation/screens/analysis_screen.dart';
@@ -22,8 +25,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   final _urlController = TextEditingController();
-  static const _shareChannel =
-      MethodChannel('com.mediadownloader.pro/share');
+  static const _shareChannel = MethodChannel('com.mediadownloader.pro/share');
 
   @override
   void initState() {
@@ -38,8 +40,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Future<void> _checkInitialSharedText() async {
     try {
-      final text =
-          await _shareChannel.invokeMethod<String>('getInitialSharedText');
+      final text = await _shareChannel.invokeMethod<String>(
+        'getInitialSharedText',
+      );
       if (text != null && text.trim().isNotEmpty) {
         _handleSharedText(text);
       }
@@ -54,10 +57,49 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final url = UrlValidator.extractFirstUrl(text) ?? text.trim();
     if (!mounted) return;
     setState(() => _urlController.text = url);
-    if (UrlValidator.isValidHttpUrl(url)) {
+    if (!UrlValidator.isValidHttpUrl(url)) return;
+    if (ref.read(settingsProvider).autoShareDownload) {
+      unawaited(_downloadShared(url));
+    } else {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _analyze();
       });
+    }
+  }
+
+  /// Share → download without another tap: resolve the link on the device and
+  /// queue the best quality. Anything that needs a decision (a site that
+  /// cannot be read, or a link with nothing downloadable) falls back to the
+  /// normal analysis screen instead of failing silently.
+  Future<void> _downloadShared(String url) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
+    messenger.showSnackBar(SnackBar(content: Text(l10n.shareDownloadStarted)));
+    final AnalysisResult result;
+    try {
+      result = await ref.read(mediaRepositoryProvider).analyze(url);
+    } catch (_) {
+      if (mounted) _analyze();
+      return;
+    }
+    if (!mounted) return;
+    switch (result) {
+      case AnalysisSuccess(:final media):
+        if (media.formats.isEmpty) {
+          _analyze();
+          return;
+        }
+        final format = media.formats.firstWhere(
+          (f) => !f.isAudioOnly,
+          orElse: () => media.formats.first,
+        );
+        await ref.read(downloadRepositoryProvider).enqueue(media, format);
+        if (!mounted) return;
+        messenger.showSnackBar(SnackBar(content: Text(l10n.queuedForDownload)));
+        widget.onOpenDownloads();
+      case AnalysisLimitation():
+      case AnalysisError():
+        _analyze();
     }
   }
 
@@ -86,9 +128,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           .showSnackBar(SnackBar(content: Text(context.l10n.invalidUrl)));
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => AnalysisScreen(url: url)),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => AnalysisScreen(url: url)));
   }
 
   @override
@@ -113,8 +154,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(l10n.appName,
-                          style: Theme.of(context).textTheme.titleLarge),
+                      Text(
+                        l10n.appName,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
                       Text(
                         l10n.tagline,
                         maxLines: 2,
@@ -160,7 +203,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               ),
                       ),
                     ),
-                    if (detected != null && detected != PlatformType.unknown) ...[
+                    if (detected != null &&
+                        detected != PlatformType.unknown) ...[
                       const SizedBox(height: 10),
                       Align(
                         alignment: AlignmentDirectional.centerStart,
@@ -283,14 +327,27 @@ class _PremiumCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
       ),
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        leading: const Icon(Icons.workspace_premium_rounded,
-            color: Colors.white, size: 36),
-        title: Text(l10n.premiumTitle,
-            style: const TextStyle(
-                color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17)),
-        subtitle: Text(l10n.premiumSubtitle,
-            style: const TextStyle(color: Colors.white70)),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 10,
+        ),
+        leading: const Icon(
+          Icons.workspace_premium_rounded,
+          color: Colors.white,
+          size: 36,
+        ),
+        title: Text(
+          l10n.premiumTitle,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w800,
+            fontSize: 17,
+          ),
+        ),
+        subtitle: Text(
+          l10n.premiumSubtitle,
+          style: const TextStyle(color: Colors.white70),
+        ),
         trailing: FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: Colors.white,

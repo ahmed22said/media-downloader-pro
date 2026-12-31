@@ -6,7 +6,13 @@ abstract class DownloadRepository {
   /// with the current list.
   Stream<List<DownloadTask>> watchTasks();
 
-  Future<void> enqueue(MediaInfo info, MediaFormat format);
+  /// Queues [format] for download. [allowMetered] marks the user's explicit
+  /// "download anyway" on mobile data while the Wi-Fi-only setting is on.
+  Future<void> enqueue(
+    MediaInfo info,
+    MediaFormat format, {
+    bool allowMetered = false,
+  });
   Future<void> pause(String id);
   Future<void> resume(String id);
   Future<void> cancel(String id);

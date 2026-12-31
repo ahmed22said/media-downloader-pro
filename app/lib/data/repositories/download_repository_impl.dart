@@ -21,7 +21,7 @@ import '../download/download_settings.dart';
 /// documents via the engine's task store.
 class DownloadRepositoryImpl implements DownloadRepository {
   DownloadRepositoryImpl({DownloadEngine? engine})
-      : _engine = engine ?? DownloadEngine();
+    : _engine = engine ?? DownloadEngine();
 
   final DownloadEngine _engine;
   bool _initialized = false;
@@ -76,18 +76,20 @@ class DownloadRepositoryImpl implements DownloadRepository {
     } catch (_) {}
   }
 
-  Future<bool> waitUntilIdle({
-    Duration timeout = const Duration(minutes: 9),
-  }) =>
+  Future<bool> waitUntilIdle({Duration timeout = const Duration(minutes: 9)}) =>
       _engine.waitUntilIdle(timeout: timeout);
 
   @override
   Stream<List<DownloadTask>> watchTasks() => _engine.watchTasks();
 
   @override
-  Future<void> enqueue(MediaInfo info, MediaFormat format) async {
+  Future<void> enqueue(
+    MediaInfo info,
+    MediaFormat format, {
+    bool allowMetered = false,
+  }) async {
     await init();
-    await _engine.enqueue(info, format);
+    await _engine.enqueue(info, format, allowMetered: allowMetered);
     await scheduleResumeDownloads();
   }
 

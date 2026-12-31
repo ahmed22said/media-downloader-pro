@@ -14,6 +14,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    packaging {
+        // youtubedl-android loads its bundled Python/FFmpeg from extracted
+        // .so files at runtime, so the libraries must not stay compressed
+        // inside the APK.
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
 
     defaultConfig {
         applicationId = "com.mediadownloader.pro"
@@ -48,4 +57,10 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+
+    // On-device download engine: yt-dlp + FFmpeg with a bundled Python
+    // runtime (Maven Central, maintained by the Seal project). Nothing is
+    // downloaded from a server of ours; yt-dlp updates itself in place.
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 }
