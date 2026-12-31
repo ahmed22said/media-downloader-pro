@@ -30,8 +30,12 @@ android {
             // only so local release builds run; Play will reject it for upload
             // unless Play App Signing re-signs an AAB signed with your upload key.
             signingConfig = signingConfigs.getByName("debug")
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 }
