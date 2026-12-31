@@ -23,7 +23,7 @@ dependencies:
   dio: ^5.7.0
   permission_handler: ^11.3.1
   flutter_local_notifications: ^18.0.1
-  workmanager: ^0.5.2
+  workmanager: ^0.10.11
   connectivity_plus: ^6.1.0
 
   # File handling / playback
