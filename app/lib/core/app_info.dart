@@ -12,6 +12,29 @@ class AppInfo {
 
   final MethodChannel _channel;
 
+  /// When the previous launch died before the first frame, the moment it
+  /// started; null when the last launch finished starting.
+  Future<DateTime?> previousLaunchCrashAt() async {
+    try {
+      final map = await _channel.invokeMapMethod<String, Object?>('launchState');
+      final raw = map?['previousCrashAt'];
+      final ms = raw is int ? raw : int.tryParse('${raw ?? ''}');
+      if (ms == null || ms <= 0) return null;
+      return DateTime.fromMillisecondsSinceEpoch(ms);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Clears the launch marker: the app reached its first frame.
+  Future<void> markStarted() async {
+    try {
+      await _channel.invokeMethod<bool>('markStarted');
+    } catch (_) {
+      // Best effort; the next launch simply reports again.
+    }
+  }
+
   /// `1.0.0 (1)`, or null when the platform cannot answer.
   Future<String?> versionLabel() async {
     try {

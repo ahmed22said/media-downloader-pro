@@ -69,6 +69,27 @@ class MainActivity : FlutterActivity() {
     @Volatile
     private var engineInitialized = false
 
+    /** Set when the previous launch never reached the first frame. */
+    private var previousLaunchAt: Long? = null
+
+    /**
+     * Written before anything else in the launch can fail, and cleared once
+     * the first frame renders. If the process dies in between, the next
+     * launch can say so on screen, which is the only way to tell a native
+     * death from a Dart error on a phone with no computer attached.
+     */
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        try {
+            val prefs = getSharedPreferences(LAUNCH_PREFS, MODE_PRIVATE)
+            val marker = prefs.getLong(LAUNCH_KEY, 0L)
+            previousLaunchAt = if (marker > 0L) marker else null
+            prefs.edit().putLong(LAUNCH_KEY, System.currentTimeMillis()).commit()
+        } catch (e: Exception) {
+            previousLaunchAt = null
+        }
+        super.onCreate(savedInstanceState)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         initialSharedText = extractSharedText(intent)
@@ -92,10 +113,24 @@ class MainActivity : FlutterActivity() {
             "com.mediadownloader.pro/app",
         )
         appChannel?.setMethodCallHandler { call, result ->
-            if (call.method == "version") {
-                result.success(appVersion())
-            } else {
-                result.notImplemented()
+            when (call.method) {
+                "version" -> result.success(appVersion())
+                "launchState" -> result.success(
+                    mapOf("previousCrashAt" to previousLaunchAt),
+                )
+                "markStarted" -> {
+                    previousLaunchAt = null
+                    try {
+                        getSharedPreferences(LAUNCH_PREFS, MODE_PRIVATE)
+                            .edit()
+                            .remove(LAUNCH_KEY)
+                            .commit()
+                    } catch (e: Exception) {
+                        // Nothing to clear: carry on.
+                    }
+                    result.success(true)
+                }
+                else -> result.notImplemented()
             }
         }
 

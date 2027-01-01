@@ -6,9 +6,12 @@ import 'package:flutter/services.dart';
 /// It exists so a launch failure is something he can read and send, rather
 /// than a window that closes by itself.
 class StartupFailureScreen extends StatelessWidget {
-  const StartupFailureScreen({super.key, this.details});
+  const StartupFailureScreen({super.key, this.details, this.onContinue});
 
   final String? details;
+
+  /// When set, a button offers to carry on with the normal app anyway.
+  final VoidCallback? onContinue;
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +67,13 @@ class StartupFailureScreen extends StatelessWidget {
                 icon: const Icon(Icons.copy_rounded),
                 label: const Text('Copy / نسخ'),
               ),
+              if (onContinue != null) ...[
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: onContinue,
+                  child: const Text('Continue anyway / المتابعة على أي حال'),
+                ),
+              ],
             ],
           ),
         ),
