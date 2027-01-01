@@ -517,6 +517,10 @@ class MainActivity : FlutterActivity() {
     }
 
     private companion object {
+        /** Shared preferences holding the launch marker. */
+        const val LAUNCH_PREFS = "launch_state"
+        const val LAUNCH_KEY = "launch_started_at"
+
         /**
          * No output for this long during a download = stuck. Long enough for
          * a slow YouTube challenge solve to finish, short enough that a dead
