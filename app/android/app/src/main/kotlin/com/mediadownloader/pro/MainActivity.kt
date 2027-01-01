@@ -1,6 +1,7 @@
 package com.mediadownloader.pro
 
 import android.content.Intent
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -42,6 +43,7 @@ class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var initialSharedText: String? = null
 
+    private var appChannel: MethodChannel? = null
     private var ytdlpChannel: MethodChannel? = null
     private var progressChannel: EventChannel? = null
     private var progressSink: EventChannel.EventSink? = null
@@ -78,6 +80,20 @@ class MainActivity : FlutterActivity() {
             if (call.method == "getInitialSharedText") {
                 result.success(initialSharedText)
                 initialSharedText = null
+            } else {
+                result.notImplemented()
+            }
+        }
+
+        // App metadata (the About screen). Kept separate from the downloader
+        // channel so reading the version never touches the engine.
+        appChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.mediadownloader.pro/app",
+        )
+        appChannel?.setMethodCallHandler { call, result ->
+            if (call.method == "version") {
+                result.success(appVersion())
             } else {
                 result.notImplemented()
             }
@@ -201,9 +217,32 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         progressChannel?.setStreamHandler(null)
         ytdlpChannel?.setMethodCallHandler(null)
+        appChannel?.setMethodCallHandler(null)
         engineExecutor.shutdown()
         watchdogExecutor.shutdownNow()
         super.onDestroy()
+    }
+
+    /** Version name and code the platform installed, for the About screen. */
+    private fun appVersion(): Map<String, Any?> {
+        return try {
+            val pm = applicationContext.packageManager
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(packageName, 0)
+            }
+            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
+            }
+            mapOf("version" to info.versionName, "build" to code.toString())
+        } catch (e: Exception) {
+            mapOf("version" to null, "build" to null)
+        }
     }
 
     private fun extractSharedText(intent: Intent?): String? {
@@ -427,7 +466,10 @@ class MainActivity : FlutterActivity() {
                 mainHandler.post { result.success(value) }
             } catch (e: YoutubeDL.CanceledException) {
                 mainHandler.post { result.error("CANCELLED", "cancelled", null) }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Throwable, not Exception: an uncaught Error on a worker
+                // thread terminates the whole process on Android, which is
+                // how a failure here would show up as the app closing.
                 mainHandler.post {
                     result.error(
                         "YTDLP_ERROR",

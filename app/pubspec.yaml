@@ -42,9 +42,6 @@ dependencies:
   # Google Play Billing
   in_app_purchase: ^3.2.1
 
-  # About screen: the version actually installed
-  package_info_plus: ^9.0.1
-
 dev_dependencies:
   flutter_test:
     sdk: flutter

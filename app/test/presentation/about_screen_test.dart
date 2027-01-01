@@ -1,21 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 import 'package:media_downloader_pro/l10n/app_localizations.dart';
 import 'package:media_downloader_pro/presentation/screens/about_screen.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  const versionChannel = MethodChannel('com.mediadownloader.pro/app');
+
   setUp(() {
-    PackageInfo.setMockInitialValues(
-      appName: 'Media Downloader Pro',
-      packageName: 'com.mediadownloaderpro',
-      version: '1.0.0',
-      buildNumber: '1',
-      buildSignature: '',
-      installerStore: null,
-    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(versionChannel, (call) async {
+      if (call.method == 'version') {
+        return <String, Object?>{'version': '1.0.0', 'build': '1'};
+      }
+      return null;
+    });
+  });
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(versionChannel, null);
   });
 
   Widget wrap(Widget child, {Locale locale = const Locale('en')}) {

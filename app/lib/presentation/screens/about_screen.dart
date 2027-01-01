@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:media_downloader_pro/core/app_info.dart';
 import 'package:media_downloader_pro/l10n/app_localizations.dart';
 
 /// About the app: its name, the version actually installed, who made it, and
@@ -22,6 +22,7 @@ class _AboutScreenState extends State<AboutScreen> {
   static const String contactEmail = 'mediadownloaderpro.app@gmail.com';
   static const String developerName = 'Ahmed Said';
 
+  final AppInfo _appInfo = AppInfo();
   String? _version;
 
   @override
@@ -33,14 +34,7 @@ class _AboutScreenState extends State<AboutScreen> {
   /// Reads the installed version from the platform, so the screen cannot
   /// drift from what was actually built. Falls back to the localized string.
   Future<void> _loadVersion() async {
-    String? label;
-    try {
-      final info = await PackageInfo.fromPlatform();
-      final build = info.buildNumber;
-      label = build.isEmpty ? info.version : '${info.version} ($build)';
-    } catch (_) {
-      label = null;
-    }
+    final label = await _appInfo.versionLabel();
     if (!mounted) return;
     setState(() => _version = label);
   }
