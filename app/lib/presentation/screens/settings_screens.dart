@@ -8,6 +8,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:media_downloader_pro/domain/entities/download_task.dart';
 import 'package:media_downloader_pro/l10n/app_localizations.dart';
 import 'package:media_downloader_pro/presentation/providers.dart';
+import 'package:media_downloader_pro/presentation/screens/about_screen.dart';
 import 'package:media_downloader_pro/presentation/screens/library_screen.dart';
 import 'package:media_downloader_pro/presentation/screens/premium_screen.dart';
 import 'package:media_downloader_pro/presentation/widgets/common.dart';
@@ -177,6 +178,8 @@ class SettingsScreen extends ConsumerWidget {
                   leading: const Icon(Icons.info_rounded),
                   title: Text(l10n.about),
                   subtitle: Text('${l10n.appName} • ${l10n.version}'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => push(const AboutScreen()),
                 ),
               ],
             ),

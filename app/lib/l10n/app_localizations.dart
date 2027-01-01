@@ -84,6 +84,10 @@ class AppLocalizations {
   String get terms => _t('terms');
   String get help => _t('help');
   String get about => _t('about');
+  String get developer => _t('developer');
+  String get contact => _t('contact');
+  String get appVersionLabel => _t('appVersionLabel');
+  String get contactCopied => _t('contactCopied');
   String get version => _t('version');
   String get notifications => _t('notifications');
   String get notificationsDesc => _t('notificationsDesc');
@@ -313,6 +317,10 @@ const _en = <String, String>{
   'terms': 'Terms of use',
   'help': 'Help & troubleshooting',
   'about': 'About',
+  'developer': 'Developer',
+  'contact': 'Contact',
+  'appVersionLabel': 'App version',
+  'contactCopied': 'Email address copied',
   'version': 'Version 1.0.0',
   'notifications': 'Download notifications',
   'notificationsDesc': 'Allow notifications for download progress.',
@@ -528,6 +536,10 @@ const _ar = <String, String>{
   'terms': 'شروط الاستخدام',
   'help': 'المساعدة واستكشاف الأخطاء',
   'about': 'حول التطبيق',
+  'developer': 'المطوّر',
+  'contact': 'للتواصل',
+  'appVersionLabel': 'إصدار التطبيق',
+  'contactCopied': 'تم نسخ الإيميل',
   'version': 'الإصدار 1.0.0',
   'notifications': 'إشعارات التنزيل',
   'notificationsDesc': 'السماح بالإشعارات لتقدّم التنزيل.',
