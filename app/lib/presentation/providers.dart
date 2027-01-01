@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:media_downloader_pro/data/download/download_engine.dart';
+import 'package:media_downloader_pro/data/download/ytdlp_engine.dart';
 import 'package:media_downloader_pro/data/repositories/download_repository_impl.dart';
 import 'package:media_downloader_pro/data/repositories/media_repository_impl.dart';
 import 'package:media_downloader_pro/domain/entities/download_task.dart';
@@ -13,16 +15,23 @@ import 'package:media_downloader_pro/domain/repositories/media_repository.dart';
 
 /// Overridden in main() with the real instance; overridable in tests.
 final sharedPreferencesProvider = Provider<SharedPreferences>(
-  (ref) => throw UnimplementedError('sharedPreferencesProvider must be overridden'),
+  (ref) =>
+      throw UnimplementedError('sharedPreferencesProvider must be overridden'),
 );
+
+/// On-device download engine (yt-dlp + FFmpeg inside the app). Shared by the
+/// media repository (resolving links) and the download engine (fetching).
+final ytdlpEngineProvider = Provider<YtDlpEngine>((ref) => YtDlpEngine());
 
 /// Repository wiring. Both are overridable in tests / previews.
 final mediaRepositoryProvider = Provider<MediaRepository>(
-  (ref) => MediaRepositoryImpl(),
+  (ref) => MediaRepositoryImpl(engine: ref.watch(ytdlpEngineProvider)),
 );
 
 final downloadRepositoryProvider = Provider<DownloadRepository>((ref) {
-  final impl = DownloadRepositoryImpl();
+  final impl = DownloadRepositoryImpl(
+    engine: DownloadEngine(ytdlp: ref.watch(ytdlpEngineProvider)),
+  );
   // Fire-and-forget init; the task stream emits once storage is loaded.
   unawaited(impl.init().catchError((Object _) {}));
   return impl;
@@ -41,6 +50,7 @@ class AppSettings {
     this.themeMode = ThemeMode.dark,
     this.locale,
     this.wifiOnly = false,
+    this.autoShareDownload = true,
     this.onboardingSeen = false,
     this.premiumVerified = false,
   });
@@ -50,6 +60,10 @@ class AppSettings {
   /// null = follow system locale.
   final Locale? locale;
   final bool wifiOnly;
+
+  /// Start the download immediately when a link is shared into the app,
+  /// instead of opening the format picker.
+  final bool autoShareDownload;
   final bool onboardingSeen;
 
   /// Only ever set to true after the backend verifies a Play purchase
@@ -61,6 +75,7 @@ class AppSettings {
     Locale? locale,
     bool clearLocale = false,
     bool? wifiOnly,
+    bool? autoShareDownload,
     bool? onboardingSeen,
     bool? premiumVerified,
   }) {
@@ -68,6 +83,7 @@ class AppSettings {
       themeMode: themeMode ?? this.themeMode,
       locale: clearLocale ? null : (locale ?? this.locale),
       wifiOnly: wifiOnly ?? this.wifiOnly,
+      autoShareDownload: autoShareDownload ?? this.autoShareDownload,
       onboardingSeen: onboardingSeen ?? this.onboardingSeen,
       premiumVerified: premiumVerified ?? this.premiumVerified,
     );
@@ -82,6 +98,7 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
   static const _kTheme = 'settings.themeMode';
   static const _kLocale = 'settings.locale';
   static const _kWifiOnly = 'settings.wifiOnly';
+  static const _kAutoShare = 'settings.autoShareDownload';
   static const _kOnboarding = 'settings.onboardingSeen';
   static const _kPremium = 'settings.premiumVerified';
 
@@ -95,6 +112,7 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
       ),
       locale: localeCode == null ? null : Locale(localeCode),
       wifiOnly: p.getBool(_kWifiOnly) ?? false,
+      autoShareDownload: p.getBool(_kAutoShare) ?? true,
       onboardingSeen: p.getBool(_kOnboarding) ?? false,
       premiumVerified: p.getBool(_kPremium) ?? false,
     );
@@ -121,6 +139,11 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     await _prefs.setBool(_kWifiOnly, value);
   }
 
+  Future<void> setAutoShareDownload(bool value) async {
+    state = state.copyWith(autoShareDownload: value);
+    await _prefs.setBool(_kAutoShare, value);
+  }
+
   Future<void> completeOnboarding() async {
     state = state.copyWith(onboardingSeen: true);
     await _prefs.setBool(_kOnboarding, true);
@@ -133,8 +156,7 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
   }
 }
 
-final settingsProvider =
-    StateNotifierProvider<SettingsNotifier, AppSettings>(
+final settingsProvider = StateNotifierProvider<SettingsNotifier, AppSettings>(
   (ref) => SettingsNotifier(ref.watch(sharedPreferencesProvider)),
 );
 
@@ -166,8 +188,8 @@ class TitleOverridesNotifier extends StateNotifier<Map<String, String>> {
 
 final titleOverridesProvider =
     StateNotifierProvider<TitleOverridesNotifier, Map<String, String>>(
-  (ref) => TitleOverridesNotifier(ref.watch(sharedPreferencesProvider)),
-);
+      (ref) => TitleOverridesNotifier(ref.watch(sharedPreferencesProvider)),
+    );
 
 String displayTitle(DownloadTask task, Map<String, String> overrides) =>
     overrides[task.id] ?? task.title;

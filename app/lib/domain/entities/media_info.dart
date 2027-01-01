@@ -2,10 +2,11 @@ import 'platform_type.dart';
 
 /// A single downloadable representation of a piece of media.
 ///
-/// [downloadUrl] must be a URL the user is authorised to download from
-/// (e.g. a direct media file they own or have permission to save). This app
-/// never fabricates format URLs extracted from platforms that prohibit
-/// third-party downloading.
+/// When [formatSelector] is null the file is fetched straight over HTTP from
+/// [downloadUrl] (direct media links). When it is set, [downloadUrl] is the
+/// page the media lives on and the on-device engine (yt-dlp) resolves it with
+/// that format selector; [extractAudio] / [audioFormat] ask it to convert the
+/// result to an audio file with the bundled FFmpeg.
 class MediaFormat {
   final String id;
   final String label;
@@ -19,6 +20,16 @@ class MediaFormat {
   final bool isAudioOnly;
   final String downloadUrl;
 
+  /// yt-dlp format selector; null means a plain HTTP download of
+  /// [downloadUrl].
+  final String? formatSelector;
+
+  /// Convert the downloaded media to audio with the bundled FFmpeg.
+  final bool extractAudio;
+
+  /// Target container for [extractAudio], e.g. `m4a` or `mp3`.
+  final String? audioFormat;
+
   const MediaFormat({
     required this.id,
     required this.label,
@@ -29,7 +40,13 @@ class MediaFormat {
     this.sizeBytes,
     this.isAudioOnly = false,
     required this.downloadUrl,
+    this.formatSelector,
+    this.extractAudio = false,
+    this.audioFormat,
   });
+
+  /// True when the on-device engine, not a plain HTTP fetch, does the work.
+  bool get usesOnDeviceEngine => formatSelector != null;
 
   @override
   bool operator ==(Object other) =>
@@ -43,11 +60,26 @@ class MediaFormat {
           bitrateKbps == other.bitrateKbps &&
           sizeBytes == other.sizeBytes &&
           isAudioOnly == other.isAudioOnly &&
-          downloadUrl == other.downloadUrl;
+          downloadUrl == other.downloadUrl &&
+          formatSelector == other.formatSelector &&
+          extractAudio == other.extractAudio &&
+          audioFormat == other.audioFormat;
 
   @override
-  int get hashCode => Object.hash(id, label, container, width, height,
-      bitrateKbps, sizeBytes, isAudioOnly, downloadUrl);
+  int get hashCode => Object.hash(
+    id,
+    label,
+    container,
+    width,
+    height,
+    bitrateKbps,
+    sizeBytes,
+    isAudioOnly,
+    downloadUrl,
+    formatSelector,
+    extractAudio,
+    audioFormat,
+  );
 
   @override
   String toString() => 'MediaFormat($id, $label, $container)';
@@ -63,6 +95,11 @@ class MediaInfo {
   final List<MediaFormat> formats;
   final PlatformType platform;
 
+  /// Name of the site as the extractor reports it (e.g. `TikTok`, `youtube`),
+  /// shown instead of [platform]'s label when the site is not one of the
+  /// platforms this app knows by name.
+  final String? sourceLabel;
+
   const MediaInfo({
     required this.id,
     required this.title,
@@ -71,7 +108,15 @@ class MediaInfo {
     this.duration,
     required this.formats,
     required this.platform,
+    this.sourceLabel,
   });
+
+  /// What the UI shows as the source chip.
+  String get displaySource {
+    final label = sourceLabel?.trim();
+    if (label != null && label.isNotEmpty) return label;
+    return platform.label;
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -83,11 +128,20 @@ class MediaInfo {
           thumbnailUrl == other.thumbnailUrl &&
           duration == other.duration &&
           platform == other.platform &&
+          sourceLabel == other.sourceLabel &&
           _listEquals(formats, other.formats);
 
   @override
-  int get hashCode => Object.hash(id, title, sourceUrl, thumbnailUrl,
-      duration, platform, Object.hashAll(formats));
+  int get hashCode => Object.hash(
+    id,
+    title,
+    sourceUrl,
+    thumbnailUrl,
+    duration,
+    platform,
+    sourceLabel,
+    Object.hashAll(formats),
+  );
 
   @override
   String toString() => 'MediaInfo($id, $title, ${platform.label})';

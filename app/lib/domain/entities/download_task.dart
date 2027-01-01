@@ -1,11 +1,4 @@
-enum DownloadStatus {
-  queued,
-  downloading,
-  paused,
-  completed,
-  failed,
-  canceled,
-}
+enum DownloadStatus { queued, downloading, paused, completed, failed, canceled }
 
 const Object _undefined = Object();
 
@@ -40,6 +33,20 @@ class DownloadTask {
   final String? formatLabel;
   final String? container;
 
+  /// yt-dlp format selector. When set, the download runs on the on-device
+  /// engine instead of a plain HTTP fetch of [downloadUrl].
+  final String? formatSelector;
+
+  /// Convert to audio with the bundled FFmpeg after downloading.
+  final bool extractAudio;
+
+  /// Target container for [extractAudio] (e.g. `mp3`, `m4a`).
+  final String? audioFormat;
+
+  /// The user explicitly allowed this download on mobile data even though
+  /// the Wi-Fi-only setting is on.
+  final bool allowMetered;
+
   const DownloadTask({
     required this.id,
     required this.title,
@@ -57,6 +64,10 @@ class DownloadTask {
     this.downloadUrl,
     this.formatLabel,
     this.container,
+    this.formatSelector,
+    this.extractAudio = false,
+    this.audioFormat,
+    this.allowMetered = false,
   });
 
   bool get isActive =>
@@ -84,6 +95,10 @@ class DownloadTask {
     Object? downloadUrl = _undefined,
     Object? formatLabel = _undefined,
     Object? container = _undefined,
+    Object? formatSelector = _undefined,
+    bool? extractAudio,
+    Object? audioFormat = _undefined,
+    bool? allowMetered,
   }) {
     return DownloadTask(
       id: id ?? this.id,
@@ -92,12 +107,14 @@ class DownloadTask {
       status: status ?? this.status,
       progress: progress ?? this.progress,
       downloadedBytes: downloadedBytes ?? this.downloadedBytes,
-      totalBytes:
-          identical(totalBytes, _undefined) ? this.totalBytes : totalBytes as int?,
+      totalBytes: identical(totalBytes, _undefined)
+          ? this.totalBytes
+          : totalBytes as int?,
       speedBytesPerSec: speedBytesPerSec ?? this.speedBytesPerSec,
       eta: identical(eta, _undefined) ? this.eta : eta as Duration?,
-      filePath:
-          identical(filePath, _undefined) ? this.filePath : filePath as String?,
+      filePath: identical(filePath, _undefined)
+          ? this.filePath
+          : filePath as String?,
       errorMessage: identical(errorMessage, _undefined)
           ? this.errorMessage
           : errorMessage as String?,
@@ -109,29 +126,42 @@ class DownloadTask {
       formatLabel: identical(formatLabel, _undefined)
           ? this.formatLabel
           : formatLabel as String?,
-      container:
-          identical(container, _undefined) ? this.container : container as String?,
+      container: identical(container, _undefined)
+          ? this.container
+          : container as String?,
+      formatSelector: identical(formatSelector, _undefined)
+          ? this.formatSelector
+          : formatSelector as String?,
+      extractAudio: extractAudio ?? this.extractAudio,
+      audioFormat: identical(audioFormat, _undefined)
+          ? this.audioFormat
+          : audioFormat as String?,
+      allowMetered: allowMetered ?? this.allowMetered,
     );
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'title': title,
-        'sourceUrl': sourceUrl,
-        'status': status.name,
-        'progress': progress,
-        'downloadedBytes': downloadedBytes,
-        'totalBytes': totalBytes,
-        'speedBytesPerSec': speedBytesPerSec,
-        'etaMs': eta?.inMilliseconds,
-        'filePath': filePath,
-        'errorMessage': errorMessage,
-        'createdAt': createdAt.toIso8601String(),
-        'isFavorite': isFavorite,
-        'downloadUrl': downloadUrl,
-        'formatLabel': formatLabel,
-        'container': container,
-      };
+    'id': id,
+    'title': title,
+    'sourceUrl': sourceUrl,
+    'status': status.name,
+    'progress': progress,
+    'downloadedBytes': downloadedBytes,
+    'totalBytes': totalBytes,
+    'speedBytesPerSec': speedBytesPerSec,
+    'etaMs': eta?.inMilliseconds,
+    'filePath': filePath,
+    'errorMessage': errorMessage,
+    'createdAt': createdAt.toIso8601String(),
+    'isFavorite': isFavorite,
+    'downloadUrl': downloadUrl,
+    'formatLabel': formatLabel,
+    'container': container,
+    'formatSelector': formatSelector,
+    'extractAudio': extractAudio,
+    'audioFormat': audioFormat,
+    'allowMetered': allowMetered,
+  };
 
   factory DownloadTask.fromJson(Map<String, dynamic> json) {
     return DownloadTask(
@@ -151,12 +181,17 @@ class DownloadTask {
           : Duration(milliseconds: (json['etaMs'] as num).toInt()),
       filePath: json['filePath'] as String?,
       errorMessage: json['errorMessage'] as String?,
-      createdAt: DateTime.tryParse((json['createdAt'] as String?) ?? '') ??
+      createdAt:
+          DateTime.tryParse((json['createdAt'] as String?) ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
       isFavorite: json['isFavorite'] as bool? ?? false,
       downloadUrl: json['downloadUrl'] as String?,
       formatLabel: json['formatLabel'] as String?,
       container: json['container'] as String?,
+      formatSelector: json['formatSelector'] as String?,
+      extractAudio: json['extractAudio'] as bool? ?? false,
+      audioFormat: json['audioFormat'] as String?,
+      allowMetered: json['allowMetered'] as bool? ?? false,
     );
   }
 
@@ -179,27 +214,35 @@ class DownloadTask {
           isFavorite == other.isFavorite &&
           downloadUrl == other.downloadUrl &&
           formatLabel == other.formatLabel &&
-          container == other.container;
+          container == other.container &&
+          formatSelector == other.formatSelector &&
+          extractAudio == other.extractAudio &&
+          audioFormat == other.audioFormat &&
+          allowMetered == other.allowMetered;
 
   @override
   int get hashCode => Object.hash(
-        id,
-        title,
-        sourceUrl,
-        status,
-        progress,
-        downloadedBytes,
-        totalBytes,
-        speedBytesPerSec,
-        eta,
-        filePath,
-        errorMessage,
-        createdAt,
-        isFavorite,
-        downloadUrl,
-        formatLabel,
-        container,
-      );
+    id,
+    title,
+    sourceUrl,
+    status,
+    progress,
+    downloadedBytes,
+    totalBytes,
+    speedBytesPerSec,
+    eta,
+    filePath,
+    errorMessage,
+    createdAt,
+    isFavorite,
+    downloadUrl,
+    formatLabel,
+    container,
+    formatSelector,
+    extractAudio,
+    audioFormat,
+    allowMetered,
+  );
 
   @override
   String toString() =>

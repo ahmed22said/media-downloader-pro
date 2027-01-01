@@ -34,12 +34,18 @@ class _AnalysisScreenState extends ConsumerState<AnalysisScreen> {
     });
   }
 
-  Future<bool> _confirmWifiIfNeeded() async {
-    if (!ref.read(settingsProvider).wifiOnly) return true;
+  /// Returns whether to go ahead, and whether the user explicitly chose to
+  /// download on mobile data (which lifts the engine's Wi-Fi-only gate).
+  Future<({bool proceed, bool allowMetered})> _confirmWifiIfNeeded() async {
+    if (!ref.read(settingsProvider).wifiOnly) {
+      return (proceed: true, allowMetered: false);
+    }
     final results = await Connectivity().checkConnectivity();
-    final onWifi = results.contains(ConnectivityResult.wifi) ||
+    final onWifi =
+        results.contains(ConnectivityResult.wifi) ||
         results.contains(ConnectivityResult.ethernet);
-    if (onWifi || !mounted) return onWifi;
+    if (onWifi) return (proceed: true, allowMetered: false);
+    if (!mounted) return (proceed: false, allowMetered: false);
     final proceed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -57,18 +63,21 @@ class _AnalysisScreenState extends ConsumerState<AnalysisScreen> {
         ],
       ),
     );
-    return proceed ?? false;
+    final allowed = proceed ?? false;
+    return (proceed: allowed, allowMetered: allowed);
   }
 
   Future<void> _download(MediaInfo info, MediaFormat format) async {
-    if (!await _confirmWifiIfNeeded()) return;
+    final decision = await _confirmWifiIfNeeded();
+    if (!decision.proceed) return;
     // Ask once; downloads still work if the user declines notifications.
     await Permission.notification.request();
-    await ref.read(downloadRepositoryProvider).enqueue(info, format);
+    await ref
+        .read(downloadRepositoryProvider)
+        .enqueue(info, format, allowMetered: decision.allowMetered);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.queuedForDownload)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(context.l10n.queuedForDownload)));
     Navigator.of(context).pop();
   }
 
@@ -91,14 +100,16 @@ class _AnalysisScreenState extends ConsumerState<AnalysisScreen> {
                   const SizedBox(height: 8),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 36),
-                    child: Text(widget.url,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        )),
+                    child: Text(
+                      widget.url,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -110,21 +121,23 @@ class _AnalysisScreenState extends ConsumerState<AnalysisScreen> {
           final result = snapshot.data!;
           return switch (result) {
             AnalysisSuccess(:final media) => _SuccessView(
-                info: media,
-                onDownload: (format) => _download(media, format),
-              ),
+              info: media,
+              onDownload: (format) => _download(media, format),
+            ),
             AnalysisLimitation(
               :final platform,
               :final message,
-              :final officialGuidance
+              :final officialGuidance,
             ) =>
               _LimitationView(
                 platform: platform,
                 message: message,
                 guidance: officialGuidance,
               ),
-            AnalysisError(:final message) =>
-              _ErrorView(message: message, onRetry: _retry),
+            AnalysisError(:final message) => _ErrorView(
+              message: message,
+              onRetry: _retry,
+            ),
           };
         },
       ),
@@ -210,12 +223,16 @@ class _LimitationView extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.verified_rounded,
-                        color: AppColors.electricBlue),
+                    const Icon(
+                      Icons.verified_rounded,
+                      color: AppColors.electricBlue,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(l10n.officialGuidance,
-                          style: Theme.of(context).textTheme.titleMedium),
+                      child: Text(
+                        l10n.officialGuidance,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ),
                   ],
                 ),
@@ -226,11 +243,13 @@ class _LimitationView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        Text(l10n.rightsNotice,
-            style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            )),
+        Text(
+          l10n.rightsNotice,
+          style: TextStyle(
+            fontSize: 12,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
       ],
     );
   }
@@ -258,15 +277,18 @@ class _SuccessView extends StatelessWidget {
             aspectRatio: 16 / 9,
             child: info.thumbnailUrl == null
                 ? Container(
-                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
                     child: const Icon(Icons.movie_rounded, size: 64),
                   )
                 : Image.network(
                     info.thumbnailUrl!,
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => Container(
-                      color:
-                          Theme.of(context).colorScheme.surfaceContainerHighest,
+                      color: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerHighest,
                       child: const Icon(Icons.broken_image_rounded, size: 56),
                     ),
                   ),
@@ -280,7 +302,7 @@ class _SuccessView extends StatelessWidget {
           children: [
             Chip(
               avatar: Icon(platformIcon(info.platform), size: 18),
-              label: Text(info.platform.label),
+              label: Text(info.displaySource),
             ),
             if (info.duration != null)
               Chip(
@@ -329,11 +351,15 @@ class _FormatTile extends StatelessWidget {
     return Card(
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        leading: Icon(format.isAudioOnly
-            ? Icons.audiotrack_rounded
-            : Icons.high_quality_rounded),
-        title: Text(format.label,
-            style: const TextStyle(fontWeight: FontWeight.w600)),
+        leading: Icon(
+          format.isAudioOnly
+              ? Icons.audiotrack_rounded
+              : Icons.high_quality_rounded,
+        ),
+        title: Text(
+          format.label,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
         subtitle: Text(details),
         trailing: FilledButton.icon(
           style: FilledButton.styleFrom(minimumSize: const Size(0, 42)),
