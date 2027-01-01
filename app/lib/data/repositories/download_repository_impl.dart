@@ -21,7 +21,7 @@ import '../download/download_settings.dart';
 /// documents via the engine's task store.
 class DownloadRepositoryImpl implements DownloadRepository {
   DownloadRepositoryImpl({DownloadEngine? engine})
-      : _engine = engine ?? DownloadEngine();
+    : _engine = engine ?? DownloadEngine();
 
   final DownloadEngine _engine;
   bool _initialized = false;
@@ -39,6 +39,10 @@ class DownloadRepositoryImpl implements DownloadRepository {
     _initialized = true;
     await _loadSettings();
     await _engine.init();
+    // No engine work at startup: unpacking Python and reaching GitHub there
+    // is exactly the kind of launch-time work that can take the app down
+    // before it draws a frame. The engine refreshes itself right before the
+    // first on-device download instead.
     await schedulePeriodicResumeDownloads();
   }
 
@@ -48,6 +52,9 @@ class DownloadRepositoryImpl implements DownloadRepository {
     if (_initialized) return;
     _initialized = true;
     await _loadSettings();
+    // No engine refresh here: a background isolate has no live platform
+    // channel for the yt-dlp engine, and the foreground app already keeps it
+    // current.
     await _engine.init();
   }
 
@@ -76,18 +83,20 @@ class DownloadRepositoryImpl implements DownloadRepository {
     } catch (_) {}
   }
 
-  Future<bool> waitUntilIdle({
-    Duration timeout = const Duration(minutes: 9),
-  }) =>
+  Future<bool> waitUntilIdle({Duration timeout = const Duration(minutes: 9)}) =>
       _engine.waitUntilIdle(timeout: timeout);
 
   @override
   Stream<List<DownloadTask>> watchTasks() => _engine.watchTasks();
 
   @override
-  Future<void> enqueue(MediaInfo info, MediaFormat format) async {
+  Future<void> enqueue(
+    MediaInfo info,
+    MediaFormat format, {
+    bool allowMetered = false,
+  }) async {
     await init();
-    await _engine.enqueue(info, format);
+    await _engine.enqueue(info, format, allowMetered: allowMetered);
     await scheduleResumeDownloads();
   }
 

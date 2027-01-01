@@ -24,7 +24,11 @@ class FakeDownloadRepository implements DownloadRepository {
   Stream<List<DownloadTask>> watchTasks() => Stream.value(const []);
 
   @override
-  Future<void> enqueue(MediaInfo info, MediaFormat format) async {}
+  Future<void> enqueue(
+    MediaInfo info,
+    MediaFormat format, {
+    bool allowMetered = false,
+  }) async {}
 
   @override
   Future<void> pause(String id) async {}

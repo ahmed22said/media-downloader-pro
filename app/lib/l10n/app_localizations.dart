@@ -16,8 +16,7 @@ class AppLocalizations {
 
   bool get isArabic => locale.languageCode == 'ar';
 
-  String _t(String key) =>
-      (isArabic ? _ar : _en)[key] ?? _en[key] ?? key;
+  String _t(String key) => (isArabic ? _ar : _en)[key] ?? _en[key] ?? key;
 
   String get appName => _t('appName');
   String get tagline => _t('tagline');
@@ -85,6 +84,10 @@ class AppLocalizations {
   String get terms => _t('terms');
   String get help => _t('help');
   String get about => _t('about');
+  String get developer => _t('developer');
+  String get contact => _t('contact');
+  String get appVersionLabel => _t('appVersionLabel');
+  String get contactCopied => _t('contactCopied');
   String get version => _t('version');
   String get notifications => _t('notifications');
   String get notificationsDesc => _t('notificationsDesc');
@@ -205,6 +208,21 @@ class AppLocalizations {
   String get fmEmptyFolder => _t('fmEmptyFolder');
   String get fmUp => _t('fmUp');
 
+  // On-device download engine + share handling
+  String get downloaderEngine => _t('downloaderEngine');
+  String get engineVersionLabel => _t('engineVersionLabel');
+  String get engineVersionUnknown => _t('engineVersionUnknown');
+  String get updateEngine => _t('updateEngine');
+  String get updateEngineDesc => _t('updateEngineDesc');
+  String get engineUpdating => _t('engineUpdating');
+  String get engineUpdated => _t('engineUpdated');
+  String get engineUpToDate => _t('engineUpToDate');
+  String get engineUpdateFailed => _t('engineUpdateFailed');
+  String get autoShareDownload => _t('autoShareDownload');
+  String get autoShareDownloadDesc => _t('autoShareDownloadDesc');
+  String get shareDownloadStarted => _t('shareDownloadStarted');
+  String get shareAnalysisFailed => _t('shareAnalysisFailed');
+
   String statusLabel(String status) => _t('status_$status');
 }
 
@@ -213,9 +231,9 @@ class _AppLocalizationsDelegate
   const _AppLocalizationsDelegate();
 
   @override
-  bool isSupported(Locale locale) =>
-      AppLocalizations.supportedLocales
-          .any((l) => l.languageCode == locale.languageCode);
+  bool isSupported(Locale locale) => AppLocalizations.supportedLocales.any(
+    (l) => l.languageCode == locale.languageCode,
+  );
 
   @override
   Future<AppLocalizations> load(Locale locale) async =>
@@ -232,7 +250,8 @@ extension L10nX on BuildContext {
 
 const _en = <String, String>{
   'appName': 'Media Downloader Pro',
-  'tagline': 'Save media you own or have rights to — fast, in the quality you choose.',
+  'tagline':
+      'Save media you own or have rights to — fast, in the quality you choose.',
   'skip': 'Skip',
   'next': 'Next',
   'getStarted': 'Get started',
@@ -249,7 +268,8 @@ const _en = <String, String>{
   'noDownloadsYet': 'No downloads yet',
   'noDownloadsHint': 'Paste a link above and tap Analyze to get started.',
   'premiumTitle': 'Go Premium',
-  'premiumSubtitle': 'No ads, faster queue, batch downloads and priority support.',
+  'premiumSubtitle':
+      'No ads, faster queue, batch downloads and priority support.',
   'upgrade': 'Upgrade',
   'analyzing': 'Analyzing link…',
   'analysisFailed': 'Could not analyze this link',
@@ -297,6 +317,10 @@ const _en = <String, String>{
   'terms': 'Terms of use',
   'help': 'Help & troubleshooting',
   'about': 'About',
+  'developer': 'Developer',
+  'contact': 'Contact',
+  'appVersionLabel': 'App version',
+  'contactCopied': 'Email address copied',
   'version': 'Version 1.0.0',
   'notifications': 'Download notifications',
   'notificationsDesc': 'Allow notifications for download progress.',
@@ -307,10 +331,8 @@ const _en = <String, String>{
   'free': 'Free',
   'premium': 'Premium',
   'choosePlan': 'Choose your plan',
-  'pendingVerification':
-      'Purchase received. Premium activates after our server verifies it with Google Play — this can take a moment.',
-  'storeUnavailable':
-      'Google Play Billing is unavailable or the plans are not configured yet. Check your connection and try again later.',
+  'pendingVerification': 'Purchase received. Premium activates after our server verifies it with Google Play — this can take a moment.',
+  'storeUnavailable': 'Google Play Billing is unavailable or the plans are not configured yet. Check your connection and try again later.',
   'loadingPlans': 'Loading plans from Google Play…',
   'premiumActive': 'Premium is active on this account.',
   'clipboardTitle': 'Link detected',
@@ -342,13 +364,11 @@ const _en = <String, String>{
   'onboard1Body':
       'Copy a link, paste it here, and we detect the platform automatically.',
   'onboard2Title': 'Pick your quality',
-  'onboard2Body':
-      'Choose video resolution or audio-only, see the file size before you download.',
+  'onboard2Body': 'Choose video resolution or audio-only, see the file size before you download.',
   'onboard3Title': 'Your library, organized',
   'onboard3Body':
       'Play, share, favorite and manage everything you saved in one place.',
-  'rightsNotice':
-      'Only download content you own or have permission to save. Some platforms restrict direct downloads; in those cases we show the official way to save.',
+  'rightsNotice': 'Only download content you own or have permission to save. Some platforms restrict direct downloads; in those cases we show the official way to save.',
   'fmFiles': 'Files',
   'fmImages': 'Images',
   'fmDocuments': 'Documents',
@@ -377,8 +397,10 @@ const _en = <String, String>{
   'fmMoveOutSafe': 'Move out to downloads',
   'fmSelect': 'Select',
   'fmSelected': 'selected',
-  'fmDeleteSelectedConfirm': 'Delete the selected items? This cannot be undone.',
-  'fmDeleteConfirmBody': 'This permanently deletes the file from the device. Continue?',
+  'fmDeleteSelectedConfirm':
+      'Delete the selected items? This cannot be undone.',
+  'fmDeleteConfirmBody':
+      'This permanently deletes the file from the device. Continue?',
   'fmChooseFolder': 'Choose destination folder',
   'fmChooseHere': 'Move/copy here',
   'fmNewName': 'New name',
@@ -422,6 +444,22 @@ const _en = <String, String>{
   'fmScopedNote': 'Android scoped storage: this app can browse its own folders and, with your permission, device media. It cannot browse other apps\' private folders.',
   'fmEmptyFolder': 'This folder is empty.',
   'fmUp': 'Up one level',
+  'downloaderEngine': 'Downloader engine',
+  'engineVersionLabel': 'yt-dlp version',
+  'engineVersionUnknown': 'Unknown',
+  'updateEngine': 'Update downloader',
+  'updateEngineDesc':
+      'Downloads the latest yt-dlp. Use it when a site stops working.',
+  'engineUpdating': 'Updating…',
+  'engineUpdated': 'Downloader updated',
+  'engineUpToDate': 'Already up to date',
+  'engineUpdateFailed':
+      'Could not update the downloader. Check the connection and try again.',
+  'autoShareDownload': 'Download automatically on share',
+  'autoShareDownloadDesc': 'When you share a link into the app, the best quality starts downloading right away.',
+  'shareDownloadStarted': 'Reading the shared link…',
+  'shareAnalysisFailed': 'Could not read that link',
+
   'status_queued': 'Queued',
   'status_downloading': 'Downloading',
   'status_paused': 'Paused',
@@ -449,7 +487,8 @@ const _ar = <String, String>{
   'noDownloadsYet': 'لا توجد تنزيلات بعد',
   'noDownloadsHint': 'الصق رابطًا في الأعلى واضغط «تحليل» للبدء.',
   'premiumTitle': 'اشترك في Premium',
-  'premiumSubtitle': 'بدون إعلانات، قائمة انتظار أسرع، تنزيلات جماعية ودعم أولوية.',
+  'premiumSubtitle':
+      'بدون إعلانات، قائمة انتظار أسرع، تنزيلات جماعية ودعم أولوية.',
   'upgrade': 'ترقية',
   'analyzing': 'جارٍ تحليل الرابط…',
   'analysisFailed': 'تعذّر تحليل هذا الرابط',
@@ -497,6 +536,10 @@ const _ar = <String, String>{
   'terms': 'شروط الاستخدام',
   'help': 'المساعدة واستكشاف الأخطاء',
   'about': 'حول التطبيق',
+  'developer': 'المطوّر',
+  'contact': 'للتواصل',
+  'appVersionLabel': 'إصدار التطبيق',
+  'contactCopied': 'تم نسخ الإيميل',
   'version': 'الإصدار 1.0.0',
   'notifications': 'إشعارات التنزيل',
   'notificationsDesc': 'السماح بالإشعارات لتقدّم التنزيل.',
@@ -507,10 +550,8 @@ const _ar = <String, String>{
   'free': 'مجاني',
   'premium': 'Premium',
   'choosePlan': 'اختر خطتك',
-  'pendingVerification':
-      'تم استلام الشراء. يتم تفعيل Premium بعد تحقق خادمنا منه مع Google Play — قد يستغرق ذلك لحظات.',
-  'storeUnavailable':
-      'خدمة Google Play Billing غير متاحة أو الخطط غير مُعدّة بعد. تحقق من الاتصال وحاول لاحقًا.',
+  'pendingVerification': 'تم استلام الشراء. يتم تفعيل Premium بعد تحقق خادمنا منه مع Google Play — قد يستغرق ذلك لحظات.',
+  'storeUnavailable': 'خدمة Google Play Billing غير متاحة أو الخطط غير مُعدّة بعد. تحقق من الاتصال وحاول لاحقًا.',
   'loadingPlans': 'جارٍ تحميل الخطط من Google Play…',
   'premiumActive': 'اشتراك Premium مفعّل على هذا الحساب.',
   'clipboardTitle': 'تم اكتشاف رابط',
@@ -535,7 +576,8 @@ const _ar = <String, String>{
   'filesCount': 'ملف',
   'noResults': 'لا يوجد شيء هنا بعد.',
   'wifiBlockedTitle': 'وضع Wi-Fi فقط مفعّل',
-  'wifiBlockedBody': 'أنت غير متصل بـ Wi-Fi. التنزيل الآن سيستخدم بيانات الهاتف.',
+  'wifiBlockedBody':
+      'أنت غير متصل بـ Wi-Fi. التنزيل الآن سيستخدم بيانات الهاتف.',
   'downloadAnyway': 'التنزيل على أي حال',
   'onboard1Title': 'الصق أي رابط مدعوم',
   'onboard1Body': 'انسخ رابطًا والصقه هنا، وسنكتشف المنصة تلقائيًا.',
@@ -543,8 +585,7 @@ const _ar = <String, String>{
   'onboard2Body': 'اختر دقة الفيديو أو الصوت فقط، واعرف حجم الملف قبل التنزيل.',
   'onboard3Title': 'مكتبتك منظمة',
   'onboard3Body': 'شغّل وشارك وأضف للمفضلة وأدر كل ما حفظته في مكان واحد.',
-  'rightsNotice':
-      'نزّل فقط المحتوى الذي تملكه أو لديك إذن بحفظه. بعض المنصات تقيّد التنزيل المباشر؛ وفي تلك الحالات نعرض الطريقة الرسمية للحفظ.',
+  'rightsNotice': 'نزّل فقط المحتوى الذي تملكه أو لديك إذن بحفظه. بعض المنصات تقيّد التنزيل المباشر؛ وفي تلك الحالات نعرض الطريقة الرسمية للحفظ.',
   'fmFiles': 'الملفات',
   'fmImages': 'صور',
   'fmDocuments': 'مستندات',
@@ -580,7 +621,8 @@ const _ar = <String, String>{
   'fmNewName': 'الاسم الجديد',
   'fmModified': 'آخر تعديل',
   'fmType': 'النوع',
-  'fmOperationFailed': 'فشلت العملية. قد يكون الملف خارج التخزين المسموح لهذا التطبيق بتعديله.',
+  'fmOperationFailed':
+      'فشلت العملية. قد يكون الملف خارج التخزين المسموح لهذا التطبيق بتعديله.',
   'fmDone': 'تم',
   'fmMediaPermissionTitle': 'يلزم إذن الوسائط',
   'fmMediaPermissionBody': 'لعرض الفيديوهات والصور والموسيقى من كل الجهاز، يحتاج أندرويد إلى إذنك. ملفات هذا التطبيق تظهر في كل الأحوال.',
@@ -618,6 +660,22 @@ const _ar = <String, String>{
   'fmScopedNote': 'تخزين أندرويد المقيّد: يستطيع التطبيق تصفح مجلداته، وبإذنك وسائط الجهاز. لا يستطيع تصفح مجلدات التطبيقات الأخرى الخاصة.',
   'fmEmptyFolder': 'هذا المجلد فارغ.',
   'fmUp': 'لأعلى مستوى',
+  'downloaderEngine': 'أداة التحميل',
+  'engineVersionLabel': 'إصدار yt-dlp',
+  'engineVersionUnknown': 'غير معروف',
+  'updateEngine': 'تحديث أداة التحميل',
+  'updateEngineDesc': 'بينزّل أحدث إصدار. استخدمه لو موقع بقى ما بينزلش.',
+  'engineUpdating': 'بيحدّث…',
+  'engineUpdated': 'تم تحديث أداة التحميل',
+  'engineUpToDate': 'محدّثة بالفعل',
+  'engineUpdateFailed':
+      'مش قادر أحدّث أداة التحميل. اتأكد من الاتصال وجرب تاني.',
+  'autoShareDownload': 'تنزيل تلقائي عند المشاركة',
+  'autoShareDownloadDesc':
+      'لما تشارك لينك على البرنامج، التحميل يبدأ على طول بأفضل جودة.',
+  'shareDownloadStarted': 'بيقرأ اللينك المشارك…',
+  'shareAnalysisFailed': 'مش قادر أقرأ اللينك ده',
+
   'status_queued': 'في الانتظار',
   'status_downloading': 'جارٍ التنزيل',
   'status_paused': 'متوقف مؤقتًا',
