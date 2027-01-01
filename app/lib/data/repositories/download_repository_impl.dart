@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -39,6 +40,9 @@ class DownloadRepositoryImpl implements DownloadRepository {
     _initialized = true;
     await _loadSettings();
     await _engine.init();
+    // Keep the bundled yt-dlp current from app start, so the first YouTube
+    // download is not the thing that discovers a stale engine.
+    unawaited(_engine.ensureEngineFresh());
     await schedulePeriodicResumeDownloads();
   }
 
@@ -48,6 +52,9 @@ class DownloadRepositoryImpl implements DownloadRepository {
     if (_initialized) return;
     _initialized = true;
     await _loadSettings();
+    // No engine refresh here: a background isolate has no live platform
+    // channel for the yt-dlp engine, and the foreground app already keeps it
+    // current.
     await _engine.init();
   }
 

@@ -118,6 +118,56 @@ class YtDlpProgressEvent {
   final int? etaSeconds;
 }
 
+/// What the engine actually has on this device: the yt-dlp version that runs
+/// (not the one the app shipped with), the release the updater last installed,
+/// and whether the pieces YouTube needs are present. The bundled QuickJS
+/// runtime is what yt-dlp uses to solve YouTube's JavaScript challenges; when
+/// it is missing, YouTube fails while every other site still works.
+class YtDlpEngineStatus {
+  const YtDlpEngineStatus({
+    this.ytdlpVersion,
+    this.installedRelease,
+    this.quickJsPath,
+    this.quickJsExists = false,
+    this.quickJsExecutable = false,
+    this.pythonExists = false,
+    this.ffmpegExists = false,
+  });
+
+  /// Version that will actually run, e.g. `2025.11.12`.
+  final String? ytdlpVersion;
+
+  /// Release tag the in-app updater installed, or null when never updated.
+  final String? installedRelease;
+
+  final String? quickJsPath;
+  final bool quickJsExists;
+  final bool quickJsExecutable;
+  final bool pythonExists;
+  final bool ffmpegExists;
+
+  /// True when YouTube's challenge solver can run on this device.
+  bool get canSolveYouTubeChallenges =>
+      quickJsExists && quickJsExecutable && pythonExists;
+
+  factory YtDlpEngineStatus.fromMap(Map<Object?, Object?> map) {
+    String? text(Object? value) {
+      final s = value?.toString().trim();
+      return s == null || s.isEmpty ? null : s;
+    }
+
+    return YtDlpEngineStatus(
+      ytdlpVersion: text(map['ytdlpVersion']),
+      installedRelease: text(map['installedRelease']),
+      quickJsPath: text(map['quickJsPath']),
+      quickJsExists: map['quickJsExists'] == true,
+      quickJsExecutable: map['quickJsExecutable'] == true,
+      pythonExists: map['pythonExists'] == true,
+      ffmpegExists: map['ffmpegExists'] == true,
+    );
+  }
+}
+
 /// Failure from the on-device engine, with yt-dlp's own message kept intact
 /// so the UI can show what actually went wrong.
 class YtDlpException implements Exception {
@@ -185,6 +235,18 @@ class YtDlpEngine {
   Future<String?> version() async {
     try {
       return await _invoke<String>('version');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Version that runs, installed release, and whether QuickJS/Python/FFmpeg
+  /// are in place. Null when the platform side cannot answer.
+  Future<YtDlpEngineStatus?> status() async {
+    try {
+      final raw = await _invoke<Map<Object?, Object?>>('status');
+      if (raw == null) return null;
+      return YtDlpEngineStatus.fromMap(raw);
     } catch (_) {
       return null;
     }

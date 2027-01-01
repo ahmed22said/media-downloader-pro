@@ -14,6 +14,7 @@ import 'connectivity_checker.dart';
 import 'download_notifications.dart';
 import 'download_settings.dart';
 import 'download_task_store.dart';
+import 'engine_updater.dart';
 import 'ytdlp_engine.dart';
 
 /// Real HTTP download engine.
@@ -53,6 +54,7 @@ class DownloadEngine {
     DownloadNotifier? notifier,
     ConnectivityChecker? connectivity,
     YtDlpEngine? ytdlp,
+    EngineUpdater? engineUpdater,
     DownloadSettings settings = const DownloadSettings(),
     this.maxAutoRetries = 3,
     this.retryBaseDelay = const Duration(seconds: 2),
@@ -63,6 +65,7 @@ class DownloadEngine {
        _notifier = notifier ?? LocalDownloadNotifier(),
        _connectivity = connectivity ?? const PlatformConnectivityChecker(),
        _ytdlp = ytdlp ?? YtDlpEngine(),
+       _engineUpdater = engineUpdater,
        _settings = settings;
 
   final Dio _dio;
@@ -73,6 +76,12 @@ class DownloadEngine {
   final YtDlpEngine _ytdlp;
   final int maxAutoRetries;
   final Duration retryBaseDelay;
+
+  /// Refreshes the bundled yt-dlp before it is used; built on the same
+  /// [YtDlpEngine] instance so version and update talk to one engine.
+  EngineUpdater? _engineUpdater;
+  EngineUpdater get engineUpdater =>
+      _engineUpdater ??= EngineUpdater(engine: _ytdlp);
 
   DownloadSettings _settings;
   DownloadSettings get settings => _settings;
@@ -166,6 +175,10 @@ class DownloadEngine {
     if (changed) await _persist(force: true);
     unawaited(_pump());
   }
+
+  /// Makes sure the bundled yt-dlp is current before it is used to download.
+  /// Returns the outcome; never throws.
+  Future<EngineUpdateResult> ensureEngineFresh() => engineUpdater.ensureFresh();
 
   Future<void> updateSettings(DownloadSettings settings) async {
     _settings = settings;
@@ -798,9 +811,15 @@ class DownloadEngine {
     StreamSubscription<YtDlpProgressEvent>? subscription;
     final samples = <(DateTime, int)>[];
     var lastEmit = DateTime.fromMillisecondsSinceEpoch(0);
+    // Filled in below; kept outside the try so a failure can report which
+    // engine ran and whether the refresh worked.
+    var engineUpdate = const EngineUpdateResult(status: 'SKIPPED');
 
     try {
       await _ytdlp.init();
+      // Refresh yt-dlp first: a platform change is fixed by a newer yt-dlp,
+      // not by the one the app shipped with.
+      engineUpdate = await ensureEngineFresh();
       subscription = _ytdlp.progress.where((e) => e.taskId == id).listen((
         event,
       ) {
@@ -919,7 +938,9 @@ class DownloadEngine {
         await _finishCanceled(id);
         return const _Outcome.canceled();
       }
-      return _Outcome.retryable(e.message);
+      return _Outcome.retryable(
+        _describeEngineFailure(e.message, engineUpdate),
+      );
     } catch (e) {
       await subscription?.cancel();
       if (active.pauseRequested) {
@@ -932,6 +953,19 @@ class DownloadEngine {
       }
       return _Outcome.retryable('Download failed: $e');
     }
+  }
+
+  /// yt-dlp's own text, plus which engine ran and whether the refresh
+  /// worked, so a failure can be read instead of guessed at.
+  static String _describeEngineFailure(
+    String message,
+    EngineUpdateResult update,
+  ) {
+    final buffer = StringBuffer(message);
+    buffer.write(' [${update.label}');
+    if (update.failed) buffer.write(', engine update failed');
+    buffer.write(']');
+    return buffer.toString();
   }
 
   static String? _extensionOf(String path) {
