@@ -14,6 +14,8 @@ import 'connectivity_checker.dart';
 import 'download_notifications.dart';
 import 'download_settings.dart';
 import 'download_task_store.dart';
+import 'engine_updater.dart';
+import 'ytdlp_engine.dart';
 
 /// Real HTTP download engine.
 ///
@@ -51,24 +53,35 @@ class DownloadEngine {
     DownloadTaskStore? store,
     DownloadNotifier? notifier,
     ConnectivityChecker? connectivity,
+    YtDlpEngine? ytdlp,
+    EngineUpdater? engineUpdater,
     DownloadSettings settings = const DownloadSettings(),
     this.maxAutoRetries = 3,
     this.retryBaseDelay = const Duration(seconds: 2),
-  })  : _dio = dio ?? _defaultDio(),
-        _downloadDirectoryProvider =
-            downloadDirectoryProvider ?? _defaultDownloadDirectory,
-        _store = store ?? FileDownloadTaskStore(),
-        _notifier = notifier ?? LocalDownloadNotifier(),
-        _connectivity = connectivity ?? const InterfaceConnectivityChecker(),
-        _settings = settings;
+  }) : _dio = dio ?? _defaultDio(),
+       _downloadDirectoryProvider =
+           downloadDirectoryProvider ?? _defaultDownloadDirectory,
+       _store = store ?? FileDownloadTaskStore(),
+       _notifier = notifier ?? LocalDownloadNotifier(),
+       _connectivity = connectivity ?? const PlatformConnectivityChecker(),
+       _ytdlp = ytdlp ?? YtDlpEngine(),
+       _engineUpdater = engineUpdater,
+       _settings = settings;
 
   final Dio _dio;
   final Future<Directory> Function() _downloadDirectoryProvider;
   final DownloadTaskStore _store;
   final DownloadNotifier _notifier;
   final ConnectivityChecker _connectivity;
+  final YtDlpEngine _ytdlp;
   final int maxAutoRetries;
   final Duration retryBaseDelay;
+
+  /// Refreshes the bundled yt-dlp before it is used; built on the same
+  /// [YtDlpEngine] instance so version and update talk to one engine.
+  EngineUpdater? _engineUpdater;
+  EngineUpdater get engineUpdater =>
+      _engineUpdater ??= EngineUpdater(engine: _ytdlp);
 
   DownloadSettings _settings;
   DownloadSettings get settings => _settings;
@@ -85,14 +98,14 @@ class DownloadEngine {
   DateTime _lastPersistAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   static Dio _defaultDio() => Dio(
-        BaseOptions(
-          connectTimeout: const Duration(seconds: 20),
-          // No receiveTimeout: large files on slow links are legitimate.
-          // Stall detection is via speed/ETA display + user pause/cancel.
-          followRedirects: true,
-          maxRedirects: 5,
-        ),
-      );
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 20),
+      // No receiveTimeout: large files on slow links are legitimate.
+      // Stall detection is via speed/ETA display + user pause/cancel.
+      followRedirects: true,
+      maxRedirects: 5,
+    ),
+  );
 
   static Future<Directory> _defaultDownloadDirectory() async {
     final docs = await getApplicationDocumentsDirectory();
@@ -137,7 +150,8 @@ class DownloadEngine {
           if (!await File(path).exists()) {
             restored = restored.copyWith(
               status: DownloadStatus.failed,
-              errorMessage: 'The downloaded file no longer exists on this device.',
+              errorMessage:
+                  'The downloaded file no longer exists on this device.',
             );
             changed = true;
           }
@@ -162,16 +176,28 @@ class DownloadEngine {
     unawaited(_pump());
   }
 
+  /// Makes sure the bundled yt-dlp is current before it is used to download.
+  /// Returns the outcome; never throws.
+  Future<EngineUpdateResult> ensureEngineFresh() => engineUpdater.ensureFresh();
+
   Future<void> updateSettings(DownloadSettings settings) async {
     _settings = settings;
     unawaited(_pump());
   }
 
-  Future<DownloadTask> enqueue(MediaInfo info, MediaFormat format) async {
+  Future<DownloadTask> enqueue(
+    MediaInfo info,
+    MediaFormat format, {
+    bool allowMetered = false,
+  }) async {
     await init();
     // Don't queue the same file twice while it is already in flight.
     for (final task in _tasks) {
+      // Same link AND same format: different qualities of one video are
+      // separate downloads, so the selector has to match too.
       if (task.downloadUrl == format.downloadUrl &&
+          task.formatSelector == format.formatSelector &&
+          task.audioFormat == format.audioFormat &&
           (task.isActive || task.status == DownloadStatus.paused)) {
         return task;
       }
@@ -197,6 +223,10 @@ class DownloadEngine {
       downloadUrl: format.downloadUrl,
       formatLabel: format.label,
       container: format.container,
+      formatSelector: format.formatSelector,
+      extractAudio: format.extractAudio,
+      audioFormat: format.audioFormat,
+      allowMetered: allowMetered,
     );
 
     if (!UrlValidator.isValidHttpUrl(format.downloadUrl)) {
@@ -233,13 +263,16 @@ class DownloadEngine {
     if (active != null) {
       active.pauseRequested = true;
       active.cancelToken.cancel('paused-by-user');
+      if (task.formatSelector != null) unawaited(_ytdlp.cancel(id));
     } else if (task.status == DownloadStatus.queued) {
-      _update(task.copyWith(
-        status: DownloadStatus.paused,
-        speedBytesPerSec: 0,
-        eta: null,
-        errorMessage: null,
-      ));
+      _update(
+        task.copyWith(
+          status: DownloadStatus.paused,
+          speedBytesPerSec: 0,
+          eta: null,
+          errorMessage: null,
+        ),
+      );
       await _persist(force: true);
       unawaited(_pump());
     }
@@ -252,12 +285,14 @@ class DownloadEngine {
         task.status == DownloadStatus.failed ||
         task.status == DownloadStatus.canceled ||
         task.status == DownloadStatus.queued) {
-      _update(task.copyWith(
-        status: DownloadStatus.queued,
-        speedBytesPerSec: 0,
-        eta: null,
-        errorMessage: null,
-      ));
+      _update(
+        task.copyWith(
+          status: DownloadStatus.queued,
+          speedBytesPerSec: 0,
+          eta: null,
+          errorMessage: null,
+        ),
+      );
       await _persist(force: true);
       unawaited(_pump());
     }
@@ -273,14 +308,17 @@ class DownloadEngine {
     if (active != null) {
       active.cancelRequested = true;
       active.cancelToken.cancel('canceled-by-user');
+      if (task.formatSelector != null) unawaited(_ytdlp.cancel(id));
     } else {
       await _deletePartFile(task);
-      _update(task.copyWith(
-        status: DownloadStatus.canceled,
-        speedBytesPerSec: 0,
-        eta: null,
-        errorMessage: null,
-      ));
+      _update(
+        task.copyWith(
+          status: DownloadStatus.canceled,
+          speedBytesPerSec: 0,
+          eta: null,
+          errorMessage: null,
+        ),
+      );
       await _persist(force: true);
       unawaited(_notifier.cancel(task));
       unawaited(_pump());
@@ -294,6 +332,7 @@ class DownloadEngine {
     if (active != null) {
       active.cancelRequested = true;
       active.cancelToken.cancel('deleted-by-user');
+      if (task.formatSelector != null) unawaited(_ytdlp.cancel(id));
       try {
         await active.future.timeout(const Duration(seconds: 10));
       } catch (_) {
@@ -329,7 +368,8 @@ class DownloadEngine {
   }) async {
     final deadline = DateTime.now().add(timeout);
     while (DateTime.now().isBefore(deadline)) {
-      final busy = _active.isNotEmpty ||
+      final busy =
+          _active.isNotEmpty ||
           _tasks.any((t) => t.status == DownloadStatus.queued);
       if (!busy) return true;
       await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -342,6 +382,9 @@ class DownloadEngine {
     for (final active in _active.values) {
       active.pauseRequested = true;
       active.cancelToken.cancel('engine-disposed');
+    }
+    for (final task in _tasks) {
+      if (task.formatSelector != null) unawaited(_ytdlp.cancel(task.id));
     }
     await _controller.close();
   }
@@ -364,13 +407,19 @@ class DownloadEngine {
         );
         if (identical(next, _sentinel)) break;
 
-        if (_settings.wifiOnly) {
+        // Wi-Fi-only gate. Only a verified non-Wi-Fi link blocks the queue:
+        // an undeterminable type must not stall downloads forever (the old
+        // dart:io checker reported "unknown" on every connected device).
+        if (_settings.wifiOnly && !next.allowMetered) {
           final status = await _connectivity.check();
-          if (status != ConnectivityStatus.wifi) {
+          final blocked =
+              status == ConnectivityStatus.none ||
+              status == ConnectivityStatus.other;
+          if (blocked) {
             final message = status == ConnectivityStatus.none
                 ? 'Waiting for a connection (Wi-Fi only is on).'
                 : 'Waiting for Wi-Fi (Wi-Fi only is on). '
-                    'Connect to Wi-Fi, then resume.';
+                      'Connect to Wi-Fi, then resume.';
             if (next.errorMessage != message) {
               _update(next.copyWith(errorMessage: message));
               await _persist(force: true);
@@ -435,14 +484,16 @@ class DownloadEngine {
             return;
           }
           final delay = retryBaseDelay * (1 << (attempt - 1));
-          _update(task.copyWith(
-            status: DownloadStatus.downloading,
-            speedBytesPerSec: 0,
-            eta: null,
-            errorMessage:
-                '${outcome.message} Retrying in ${delay.inSeconds}s '
-                '(attempt ${attempt + 1})…',
-          ));
+          _update(
+            task.copyWith(
+              status: DownloadStatus.downloading,
+              speedBytesPerSec: 0,
+              eta: null,
+              errorMessage:
+                  '${outcome.message} Retrying in ${delay.inSeconds}s '
+                  '(attempt ${attempt + 1})…',
+            ),
+          );
           await _persist(force: true);
           // Interruptible backoff so pause/cancel stay responsive.
           final deadline = DateTime.now().add(delay);
@@ -472,19 +523,24 @@ class DownloadEngine {
     if (downloadUrl == null || filePath == null) {
       return _failFinal(id, 'This download has no file URL and cannot resume.');
     }
+    if (task.formatSelector != null) {
+      return _attemptOnDevice(id, active);
+    }
 
     final partFile = File('$filePath.part');
     await partFile.parent.create(recursive: true);
     var existing = await partFile.exists() ? await partFile.length() : 0;
 
-    _update(task.copyWith(
-      status: DownloadStatus.downloading,
-      downloadedBytes: existing,
-      progress: _progress(existing, task.totalBytes),
-      speedBytesPerSec: 0,
-      eta: null,
-      errorMessage: null,
-    ));
+    _update(
+      task.copyWith(
+        status: DownloadStatus.downloading,
+        downloadedBytes: existing,
+        progress: _progress(existing, task.totalBytes),
+        speedBytesPerSec: 0,
+        eta: null,
+        errorMessage: null,
+      ),
+    );
     await _persist(force: true);
 
     IOSink? sink;
@@ -507,19 +563,20 @@ class DownloadEngine {
         await _drainQuietly(response.data);
         await _deleteFileQuietly(partFile);
         return const _Outcome.retryable(
-            'Server rejected the resume position; restarting from the beginning.');
+          'Server rejected the resume position; restarting from the beginning.',
+        );
       }
       if (status == 401 || status == 403) {
         await _drainQuietly(response.data);
         return _failFinal(
-            id,
-            'The server refused access (HTTP $status). The link may have '
-            'expired or require sign-in, which this app cannot bypass.');
+          id,
+          'The server refused access (HTTP $status). The link may have '
+          'expired or require sign-in, which this app cannot bypass.',
+        );
       }
       if (status == 404 || status == 410) {
         await _drainQuietly(response.data);
-        return _failFinal(
-            id, 'File not found on the server (HTTP $status).');
+        return _failFinal(id, 'File not found on the server (HTTP $status).');
       }
       if (status == 408 || status == 429 || status >= 500) {
         await _drainQuietly(response.data);
@@ -530,15 +587,20 @@ class DownloadEngine {
         return _failFinal(id, 'Server returned HTTP $status.');
       }
 
-      final contentType =
-          response.headers.value('content-type')?.split(';').first.trim().toLowerCase();
+      final contentType = response.headers
+          .value('content-type')
+          ?.split(';')
+          .first
+          .trim()
+          .toLowerCase();
       if (contentType == 'text/html' ||
           contentType == 'application/xhtml+xml') {
         await _drainQuietly(response.data);
         return _failFinal(
-            id,
-            'That link now returns a web page instead of a media file '
-            '(it may have expired). Nothing was saved.');
+          id,
+          'That link now returns a web page instead of a media file '
+          '(it may have expired). Nothing was saved.',
+        );
       }
 
       final resumed = existing > 0 && status == 206;
@@ -550,9 +612,11 @@ class DownloadEngine {
 
       int? total = task.totalBytes;
       final rangeTotal = _parseContentRangeTotal(
-          response.headers.value('content-range'));
-      final contentLength =
-          int.tryParse(response.headers.value('content-length') ?? '');
+        response.headers.value('content-range'),
+      );
+      final contentLength = int.tryParse(
+        response.headers.value('content-length') ?? '',
+      );
       if (rangeTotal != null) {
         total = rangeTotal;
       } else if (contentLength != null) {
@@ -562,19 +626,22 @@ class DownloadEngine {
         await _drainQuietly(response.data);
         await _deleteFileQuietly(partFile);
         return _failFinal(
-            id,
-            'File is ${FormatUtils.formatBytes(total)}, larger than the '
-            '${FormatUtils.formatBytes(_settings.maxFileSizeBytes)} size '
-            'limit in settings. Download aborted.');
+          id,
+          'File is ${FormatUtils.formatBytes(total)}, larger than the '
+          '${FormatUtils.formatBytes(_settings.maxFileSizeBytes)} size '
+          'limit in settings. Download aborted.',
+        );
       }
 
       var downloaded = existing;
       task = _byId(id) ?? task;
-      _update(task.copyWith(
-        totalBytes: total,
-        downloadedBytes: downloaded,
-        progress: _progress(downloaded, total),
-      ));
+      _update(
+        task.copyWith(
+          totalBytes: total,
+          downloadedBytes: downloaded,
+          progress: _progress(downloaded, total),
+        ),
+      );
 
       sink = partFile.openWrite(
         mode: resumed ? FileMode.append : FileMode.write,
@@ -595,15 +662,17 @@ class DownloadEngine {
           sink = null;
           await _deleteFileQuietly(partFile);
           return _failFinal(
-              id,
-              'Download exceeded the '
-              '${FormatUtils.formatBytes(_settings.maxFileSizeBytes)} size '
-              'limit and was aborted.');
+            id,
+            'Download exceeded the '
+            '${FormatUtils.formatBytes(_settings.maxFileSizeBytes)} size '
+            'limit and was aborted.',
+          );
         }
         final now = DateTime.now();
         samples.add((now, downloaded));
         samples.removeWhere(
-            (s) => now.difference(s.$1) > const Duration(seconds: 3));
+          (s) => now.difference(s.$1) > const Duration(seconds: 3),
+        );
         if (now.difference(lastEmit) >= const Duration(milliseconds: 200)) {
           lastEmit = now;
           final speed = _rollingSpeed(samples);
@@ -615,8 +684,9 @@ class DownloadEngine {
               speedBytesPerSec: speed,
               eta: (total != null && speed > 0 && total > downloaded)
                   ? Duration(
-                      milliseconds:
-                          ((total - downloaded) / speed * 1000).round())
+                      milliseconds: ((total - downloaded) / speed * 1000)
+                          .round(),
+                    )
                   : null,
             );
             _update(updated);
@@ -639,8 +709,9 @@ class DownloadEngine {
       }
       if (total != null && downloaded < total) {
         return _Outcome.retryable(
-            'Connection closed early (${FormatUtils.formatBytes(downloaded)} '
-            'of ${FormatUtils.formatBytes(total)} received).');
+          'Connection closed early (${FormatUtils.formatBytes(downloaded)} '
+          'of ${FormatUtils.formatBytes(total)} received).',
+        );
       }
 
       // Complete: move .part to its final name (re-deduping if a file
@@ -689,7 +760,9 @@ class DownloadEngine {
     } on FileSystemException catch (e) {
       await _closeQuietly(sink);
       return _failFinal(
-          id, 'Could not write the file on this device: ${e.message}');
+        id,
+        'Could not write the file on this device: ${e.message}',
+      );
     } catch (e) {
       await _closeQuietly(sink);
       if (active.pauseRequested) {
@@ -704,8 +777,209 @@ class DownloadEngine {
     }
   }
 
-  Future<void> _finishPaused(String id,
-      {int? downloadedBytes, int? total}) async {
+  /// Downloads through the on-device engine (yt-dlp + FFmpeg).
+  ///
+  /// yt-dlp resolves the page itself and writes the file, so there is no
+  /// resumable HTTP stream here: a paused download restarts on resume, while
+  /// yt-dlp's own `.part` file usually lets it continue where it stopped.
+  Future<_Outcome> _attemptOnDevice(String id, _ActiveDownload active) async {
+    var task = _byId(id);
+    if (task == null) return const _Outcome.canceled();
+    final filePath = task.filePath;
+    final selector = task.formatSelector;
+    if (filePath == null || selector == null) {
+      return _failFinal(id, 'This download is missing its engine settings.');
+    }
+
+    final dir = File(filePath).parent;
+    await dir.create(recursive: true);
+    // Unique per task, so a cancelled download's leftovers never collide.
+    final outputTemplate = '$id.%(ext)s';
+
+    _update(
+      task.copyWith(
+        status: DownloadStatus.downloading,
+        downloadedBytes: 0,
+        progress: 0,
+        speedBytesPerSec: 0,
+        eta: null,
+        errorMessage: null,
+      ),
+    );
+    await _persist(force: true);
+
+    StreamSubscription<YtDlpProgressEvent>? subscription;
+    final samples = <(DateTime, int)>[];
+    var lastEmit = DateTime.fromMillisecondsSinceEpoch(0);
+    // Filled in below; kept outside the try so a failure can report which
+    // engine ran and whether the refresh worked.
+    var engineUpdate = const EngineUpdateResult(status: 'SKIPPED');
+
+    try {
+      await _ytdlp.init();
+      // Refresh yt-dlp first: a platform change is fixed by a newer yt-dlp,
+      // not by the one the app shipped with.
+      engineUpdate = await ensureEngineFresh();
+      subscription = _ytdlp.progress.where((e) => e.taskId == id).listen((
+        event,
+      ) {
+        final current = _byId(id);
+        if (current == null) return;
+        final total = current.totalBytes;
+        final downloaded = total == null
+            ? current.downloadedBytes
+            : (event.progress * total).round();
+        final now = DateTime.now();
+        samples.add((now, downloaded));
+        samples.removeWhere(
+          (s) => now.difference(s.$1) > const Duration(seconds: 3),
+        );
+        if (now.difference(lastEmit) < const Duration(milliseconds: 400)) {
+          return;
+        }
+        lastEmit = now;
+        final speed = _rollingSpeed(samples);
+        final updated = current.copyWith(
+          progress: event.progress,
+          downloadedBytes: downloaded,
+          speedBytesPerSec: speed,
+          eta: event.etaSeconds == null
+              ? null
+              : Duration(seconds: event.etaSeconds!),
+        );
+        _update(updated);
+        unawaited(_notifier.showProgress(updated));
+        unawaited(_persist());
+      });
+
+      final producedPath = await _ytdlp.download(
+        url: task.sourceUrl,
+        formatSelector: selector,
+        outputDir: dir.path,
+        outputTemplate: outputTemplate,
+        taskId: id,
+        extractAudio: task.extractAudio,
+        audioFormat: task.audioFormat,
+      );
+      await subscription.cancel();
+      subscription = null;
+
+      if (active.pauseRequested) {
+        await _finishPaused(id);
+        return const _Outcome.paused();
+      }
+      if (active.cancelRequested) {
+        await _finishCanceled(id);
+        return const _Outcome.canceled();
+      }
+
+      final produced = File(producedPath);
+      if (!await produced.exists()) {
+        return _failFinal(
+          id,
+          'The download finished but no file was found on the device.',
+        );
+      }
+      final size = await produced.length();
+      if (size > _settings.maxFileSizeBytes) {
+        await _deleteFileQuietly(produced);
+        return _failFinal(
+          id,
+          'File is ${FormatUtils.formatBytes(size)}, larger than the '
+          '${FormatUtils.formatBytes(_settings.maxFileSizeBytes)} size '
+          'limit in settings. Download deleted.',
+        );
+      }
+
+      final extension = _extensionOf(producedPath) ?? task.container ?? 'mp4';
+      var finalPath = filePath;
+      if (!finalPath.toLowerCase().endsWith('.$extension')) {
+        final base = FileNameSanitizer.sanitize(
+          task.title,
+          extension: extension,
+          forceExtension: true,
+        );
+        finalPath = await FileNameSanitizer.dedupePath(dir, base);
+      }
+      if (produced.path != finalPath) {
+        if (await File(finalPath).exists()) {
+          finalPath = await FileNameSanitizer.dedupePath(
+            dir,
+            finalPath.split('/').last,
+          );
+        }
+        await produced.rename(finalPath);
+      }
+
+      final current = _byId(id);
+      if (current != null) {
+        final completed = current.copyWith(
+          status: DownloadStatus.completed,
+          progress: 1,
+          downloadedBytes: size,
+          totalBytes: size,
+          speedBytesPerSec: 0,
+          eta: null,
+          filePath: finalPath,
+          errorMessage: null,
+        );
+        _update(completed);
+        await _persist(force: true);
+        unawaited(_notifier.showCompleted(completed));
+      }
+      return const _Outcome.completed();
+    } on YtDlpException catch (e) {
+      await subscription?.cancel();
+      if (active.pauseRequested) {
+        await _finishPaused(id);
+        return const _Outcome.paused();
+      }
+      if (active.cancelRequested || e.cancelled) {
+        await _finishCanceled(id);
+        return const _Outcome.canceled();
+      }
+      return _Outcome.retryable(
+        _describeEngineFailure(e.message, engineUpdate),
+      );
+    } catch (e) {
+      await subscription?.cancel();
+      if (active.pauseRequested) {
+        await _finishPaused(id);
+        return const _Outcome.paused();
+      }
+      if (active.cancelRequested) {
+        await _finishCanceled(id);
+        return const _Outcome.canceled();
+      }
+      return _Outcome.retryable('Download failed: $e');
+    }
+  }
+
+  /// yt-dlp's own text, plus which engine ran and whether the refresh
+  /// worked, so a failure can be read instead of guessed at.
+  static String _describeEngineFailure(
+    String message,
+    EngineUpdateResult update,
+  ) {
+    final buffer = StringBuffer(message);
+    buffer.write(' [${update.label}');
+    if (update.failed) buffer.write(', engine update failed');
+    buffer.write(']');
+    return buffer.toString();
+  }
+
+  static String? _extensionOf(String path) {
+    final name = path.split('/').last;
+    final dot = name.lastIndexOf('.');
+    if (dot <= 0 || dot == name.length - 1) return null;
+    return name.substring(dot + 1).toLowerCase();
+  }
+
+  Future<void> _finishPaused(
+    String id, {
+    int? downloadedBytes,
+    int? total,
+  }) async {
     final task = _byId(id);
     if (task == null) return;
     var bytes = downloadedBytes ?? task.downloadedBytes;
@@ -843,6 +1117,23 @@ class DownloadEngine {
     final path = task.filePath;
     if (path == null) return;
     await _deleteFileQuietly(File('$path.part'));
+    if (task.formatSelector != null) {
+      // The on-device engine writes `<taskId>.<ext>` (plus its own `.part`)
+      // straight into the downloads folder; remove whatever it left behind.
+      final dir = File(path).parent;
+      try {
+        if (await dir.exists()) {
+          await for (final entity in dir.list()) {
+            if (entity is File &&
+                entity.path.split('/').last.startsWith('${task.id}.')) {
+              await _deleteFileQuietly(entity);
+            }
+          }
+        }
+      } catch (_) {
+        // Best effort: a leftover partial file must not break cancel/delete.
+      }
+    }
   }
 
   Future<void> _deleteFileQuietly(File file) async {
@@ -885,5 +1176,5 @@ class _Outcome {
   const _Outcome.canceled() : this._(_OutcomeKind.canceled);
   const _Outcome.failedFinal() : this._(_OutcomeKind.failedFinal);
   const _Outcome.retryable(String message)
-      : this._(_OutcomeKind.failedRetryable, message);
+    : this._(_OutcomeKind.failedRetryable, message);
 }

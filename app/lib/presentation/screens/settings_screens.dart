@@ -21,8 +21,8 @@ class SettingsScreen extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
 
-    void push(Widget screen) => Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => screen));
+    void push(Widget screen) =>
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settings)),
@@ -35,9 +35,11 @@ class SettingsScreen extends ConsumerWidget {
                 ListTile(
                   leading: const Icon(Icons.workspace_premium_rounded),
                   title: Text(l10n.premium),
-                  subtitle: Text(settings.premiumVerified
-                      ? l10n.premiumActive
-                      : l10n.premiumSubtitle),
+                  subtitle: Text(
+                    settings.premiumVerified
+                        ? l10n.premiumActive
+                        : l10n.premiumSubtitle,
+                  ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => push(const PremiumScreen()),
                 ),
@@ -46,8 +48,8 @@ class SettingsScreen extends ConsumerWidget {
                   leading: const Icon(Icons.favorite_rounded),
                   title: Text(l10n.favorites),
                   trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => push(
-                      const LibraryScreen(initialFavoritesOnly: true)),
+                  onTap: () =>
+                      push(const LibraryScreen(initialFavoritesOnly: true)),
                 ),
               ],
             ),
@@ -90,8 +92,8 @@ class SettingsScreen extends ConsumerWidget {
                     settings.locale == null
                         ? l10n.system
                         : settings.locale!.languageCode == 'ar'
-                            ? l10n.arabic
-                            : l10n.english,
+                        ? l10n.arabic
+                        : l10n.english,
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => push(const LanguageSettingsScreen()),
@@ -116,15 +118,16 @@ class SettingsScreen extends ConsumerWidget {
                     if (status.isPermanentlyDenied) {
                       await openAppSettings();
                     } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(status.name)),
-                      );
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text(status.name)));
                     }
                   },
                 ),
               ],
             ),
           ),
+          SectionTitle(l10n.downloaderEngine),
+          const _EngineCard(),
           const SizedBox(height: 14),
           Card(
             child: Column(
@@ -259,8 +262,9 @@ class StorageScreen extends ConsumerWidget {
         error: (e, _) =>
             EmptyState(icon: Icons.error_outline_rounded, message: '$e'),
         data: (tasks) {
-          final completed =
-              tasks.where((t) => t.status == DownloadStatus.completed).toList();
+          final completed = tasks
+              .where((t) => t.status == DownloadStatus.completed)
+              .toList();
           int bytesOf(DownloadTask t) => t.totalBytes ?? t.downloadedBytes;
           final total = completed.fold<int>(0, (sum, t) => sum + bytesOf(t));
           final videos = completed
@@ -280,8 +284,10 @@ class StorageScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(l10n.usedByDownloads,
-                          style: Theme.of(context).textTheme.titleMedium),
+                      Text(
+                        l10n.usedByDownloads,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                       const SizedBox(height: 8),
                       Text(
                         formatBytes(total),
@@ -299,19 +305,25 @@ class StorageScreen extends ConsumerWidget {
                                 Expanded(
                                   flex: videos,
                                   child: Container(
-                                      height: 10, color: Colors.blueAccent),
+                                    height: 10,
+                                    color: Colors.blueAccent,
+                                  ),
                                 ),
                               if (audio > 0)
                                 Expanded(
                                   flex: audio,
                                   child: Container(
-                                      height: 10, color: Colors.purpleAccent),
+                                    height: 10,
+                                    color: Colors.purpleAccent,
+                                  ),
                                 ),
                               if (other > 0)
                                 Expanded(
                                   flex: other,
-                                  child:
-                                      Container(height: 10, color: Colors.grey),
+                                  child: Container(
+                                    height: 10,
+                                    color: Colors.grey,
+                                  ),
                                 ),
                             ],
                           ),
@@ -336,7 +348,8 @@ class StorageScreen extends ConsumerWidget {
               const SizedBox(height: 20),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.redAccent),
+                  foregroundColor: Colors.redAccent,
+                ),
                 onPressed: completed.isEmpty
                     ? null
                     : () async {
@@ -347,9 +360,9 @@ class StorageScreen extends ConsumerWidget {
                           await repo.delete(task.id, deleteFile: deleteFile);
                         }
                         if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(l10n.deleted)),
-                          );
+                          ScaffoldMessenger.of(
+                            context,
+                          ).showSnackBar(SnackBar(content: Text(l10n.deleted)));
                         }
                       },
                 icon: const Icon(Icons.delete_sweep_rounded),
@@ -491,18 +504,48 @@ class HelpScreen extends StatelessWidget {
     final ar = context.l10n.isArabic;
     final items = ar
         ? const [
-            ('فشل تحليل الرابط', 'تأكد أن الرابط كامل ويبدأ بـ https، وأن المحتوى عام وليس خاصًا، ثم حاول مرة أخرى. بعض المنصات تقيّد التنزيل المباشر وسيعرض التطبيق الطريقة الرسمية للحفظ.'),
-            ('التنزيل بطيء أو توقف', 'تحقق من الاتصال، وأوقف التنزيل مؤقتًا ثم استأنفه. إذا فعّلت «Wi-Fi فقط» فلن يبدأ التنزيل على بيانات الهاتف دون تأكيدك.'),
-            ('لا تصل إشعارات', 'فعّل إذن الإشعارات من الإعدادات ← إشعارات التنزيل.'),
-            ('اشتريت Premium ولم يتفعّل', 'يُفعَّل الاشتراك بعد تحقق خادمنا من الشراء مع Google Play. انتظر قليلًا ثم اضغط «استعادة المشتريات» في شاشة Premium، وتأكد أنك مسجل بنفس حساب Google.'),
-            ('أين تُحفظ الملفات؟', 'في مجلد التنزيل الموضح في الإعدادات، ويمكنك تشغيلها ومشاركتها من المكتبة.'),
+            (
+              'فشل تحليل الرابط',
+              'تأكد أن الرابط كامل ويبدأ بـ https، وأن المحتوى عام وليس خاصًا، ثم حاول مرة أخرى. بعض المنصات تقيّد التنزيل المباشر وسيعرض التطبيق الطريقة الرسمية للحفظ.',
+            ),
+            (
+              'التنزيل بطيء أو توقف',
+              'تحقق من الاتصال، وأوقف التنزيل مؤقتًا ثم استأنفه. إذا فعّلت «Wi-Fi فقط» فلن يبدأ التنزيل على بيانات الهاتف دون تأكيدك.',
+            ),
+            (
+              'لا تصل إشعارات',
+              'فعّل إذن الإشعارات من الإعدادات ← إشعارات التنزيل.',
+            ),
+            (
+              'اشتريت Premium ولم يتفعّل',
+              'يُفعَّل الاشتراك بعد تحقق خادمنا من الشراء مع Google Play. انتظر قليلًا ثم اضغط «استعادة المشتريات» في شاشة Premium، وتأكد أنك مسجل بنفس حساب Google.',
+            ),
+            (
+              'أين تُحفظ الملفات؟',
+              'في مجلد التنزيل الموضح في الإعدادات، ويمكنك تشغيلها ومشاركتها من المكتبة.',
+            ),
           ]
         : const [
-            ('Link analysis failed', 'Make sure the link is complete, starts with https, and the content is public, then retry. Some platforms restrict direct downloads; the app will show the official way to save instead.'),
-            ('Download is slow or stuck', 'Check your connection, then pause and resume. If "Wi-Fi only" is on, downloads on mobile data need your confirmation first.'),
-            ('No notifications', 'Allow notification permission in Settings → Download notifications.'),
-            ('Bought Premium but it is not active', 'Premium activates after our server verifies the purchase with Google Play. Wait a moment, then tap "Restore purchases" on the Premium screen and make sure you are signed in with the same Google account.'),
-            ('Where are files saved?', 'In the download folder shown in Settings. You can play and share them from the Library.'),
+            (
+              'Link analysis failed',
+              'Make sure the link is complete, starts with https, and the content is public, then retry. Some platforms restrict direct downloads; the app will show the official way to save instead.',
+            ),
+            (
+              'Download is slow or stuck',
+              'Check your connection, then pause and resume. If "Wi-Fi only" is on, downloads on mobile data need your confirmation first.',
+            ),
+            (
+              'No notifications',
+              'Allow notification permission in Settings → Download notifications.',
+            ),
+            (
+              'Bought Premium but it is not active',
+              'Premium activates after our server verifies the purchase with Google Play. Wait a moment, then tap "Restore purchases" on the Premium screen and make sure you are signed in with the same Google account.',
+            ),
+            (
+              'Where are files saved?',
+              'In the download folder shown in Settings. You can play and share them from the Library.',
+            ),
           ];
     return Scaffold(
       appBar: AppBar(title: Text(context.l10n.help)),
@@ -515,15 +558,19 @@ class HelpScreen extends StatelessWidget {
                 for (var i = 0; i < items.length; i++) ...[
                   if (i > 0) const Divider(height: 1),
                   ExpansionTile(
-                    title: Text(items[i].$1,
-                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    title: Text(
+                      items[i].$1,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
                     children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
-                          child: Text(items[i].$2,
-                              style: const TextStyle(height: 1.55)),
+                          child: Text(
+                            items[i].$2,
+                            style: const TextStyle(height: 1.55),
+                          ),
                         ),
                       ),
                     ],
@@ -531,6 +578,106 @@ class HelpScreen extends StatelessWidget {
                 ],
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// On-device downloader: installed yt-dlp version, the update action, and
+/// the share-to-download behaviour. yt-dlp ships with the app but its
+/// extractors are updated constantly, so updating it here fixes a broken
+/// platform without a new APK.
+class _EngineCard extends ConsumerStatefulWidget {
+  const _EngineCard();
+
+  @override
+  ConsumerState<_EngineCard> createState() => _EngineCardState();
+}
+
+class _EngineCardState extends ConsumerState<_EngineCard> {
+  String? _version;
+  bool _loadingVersion = true;
+  bool _updating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVersion();
+  }
+
+  Future<void> _loadVersion() async {
+    String? version;
+    try {
+      version = await ref.read(ytdlpEngineProvider).version();
+    } catch (_) {
+      version = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _version = version;
+      _loadingVersion = false;
+    });
+  }
+
+  Future<void> _update() async {
+    if (_updating) return;
+    setState(() => _updating = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
+    String status;
+    try {
+      status = await ref.read(ytdlpEngineProvider).update();
+    } catch (_) {
+      status = 'ERROR';
+    }
+    await _loadVersion();
+    if (!mounted) return;
+    setState(() => _updating = false);
+    final message = switch (status) {
+      'DONE' => l10n.engineUpdated,
+      'ALREADY_UP_TO_DATE' => l10n.engineUpToDate,
+      _ => l10n.engineUpdateFailed,
+    };
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final settings = ref.watch(settingsProvider);
+    return Card(
+      child: Column(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.memory_rounded),
+            title: Text(l10n.engineVersionLabel),
+            subtitle: Text(
+              _loadingVersion ? '…' : (_version ?? l10n.engineVersionUnknown),
+            ),
+          ),
+          const Divider(height: 1, indent: 56),
+          ListTile(
+            leading: const Icon(Icons.system_update_alt_rounded),
+            title: Text(_updating ? l10n.engineUpdating : l10n.updateEngine),
+            subtitle: Text(l10n.updateEngineDesc),
+            trailing: _updating
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2.4),
+                  )
+                : const Icon(Icons.refresh_rounded),
+            onTap: _updating ? null : _update,
+          ),
+          const Divider(height: 1, indent: 56),
+          SwitchListTile(
+            secondary: const Icon(Icons.share_rounded),
+            title: Text(l10n.autoShareDownload),
+            subtitle: Text(l10n.autoShareDownloadDesc),
+            value: settings.autoShareDownload,
+            onChanged: ref.read(settingsProvider.notifier).setAutoShareDownload,
           ),
         ],
       ),
