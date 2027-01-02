@@ -176,9 +176,29 @@ class DownloadEngine {
     unawaited(_pump());
   }
 
-  /// Makes sure the bundled yt-dlp is current before it is used to download.
-  /// Returns the outcome; never throws.
+  /// Makes sure the bundled yt-dlp is current. Returns the outcome; never
+  /// throws.
   Future<EngineUpdateResult> ensureEngineFresh() => engineUpdater.ensureFresh();
+
+  /// Last refresh outcome, reported with a download failure so the message can
+  /// name the yt-dlp that ran.
+  EngineUpdateResult _lastEngineUpdate = const EngineUpdateResult(
+    status: 'SKIPPED',
+  );
+
+  /// Refreshes yt-dlp in the background. Never awaited by a download: an
+  /// update that is slow, offline or broken must not stall anything.
+  Future<void> refreshEngineWhenIdle({Duration delay = Duration.zero}) async {
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
+    // Not while something is downloading: the updater rewrites the engine
+    // directory, and a download running through it would break.
+    if (_active.isNotEmpty) return;
+    try {
+      _lastEngineUpdate = await ensureEngineFresh();
+    } catch (_) {
+      // Reported through _lastEngineUpdate on the next failure; never fatal.
+    }
+  }
 
   Future<void> updateSettings(DownloadSettings settings) async {
     _settings = settings;
@@ -811,15 +831,16 @@ class DownloadEngine {
     StreamSubscription<YtDlpProgressEvent>? subscription;
     final samples = <(DateTime, int)>[];
     var lastEmit = DateTime.fromMillisecondsSinceEpoch(0);
-    // Filled in below; kept outside the try so a failure can report which
-    // engine ran and whether the refresh worked.
-    var engineUpdate = const EngineUpdateResult(status: 'SKIPPED');
+    // The last engine refresh outcome, for the failure message: which yt-dlp
+    // ran, and whether refreshing it worked.
+    final engineUpdate = _lastEngineUpdate;
 
     try {
       await _ytdlp.init();
-      // Refresh yt-dlp first: a platform change is fixed by a newer yt-dlp,
-      // not by the one the app shipped with.
-      engineUpdate = await ensureEngineFresh();
+      // The engine refresh never runs in front of a download: a slow or
+      // failing update must not turn into a task stuck at 0%. It runs in the
+      // background while the queue is idle instead.
+      unawaited(refreshEngineWhenIdle());
       subscription = _ytdlp.progress.where((e) => e.taskId == id).listen((
         event,
       ) {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -39,10 +40,12 @@ class DownloadRepositoryImpl implements DownloadRepository {
     _initialized = true;
     await _loadSettings();
     await _engine.init();
-    // No engine work at startup: unpacking Python and reaching GitHub there
-    // is exactly the kind of launch-time work that can take the app down
-    // before it draws a frame. The engine refreshes itself right before the
-    // first on-device download instead.
+    // Refresh the engine a few seconds after the app is up, in the background
+    // and only when nothing is downloading. Nothing awaits it, so a slow or
+    // broken update can never hold up startup or a download.
+    unawaited(
+      _engine.refreshEngineWhenIdle(delay: const Duration(seconds: 8)),
+    );
     await schedulePeriodicResumeDownloads();
   }
 

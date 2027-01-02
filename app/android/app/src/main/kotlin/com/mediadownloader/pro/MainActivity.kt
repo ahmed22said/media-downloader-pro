@@ -533,7 +533,10 @@ class MainActivity : FlutterActivity() {
 
         const val WATCHDOG_TICK_MS = 5_000L
 
-        /** Longest a download waits for an in-flight engine update. */
-        const val UPDATE_WAIT_MS = 120_000L
+        /**
+         * Longest a download waits for an in-flight engine update. Short on
+         * purpose: an update must never be what stalls a download.
+         */
+        const val UPDATE_WAIT_MS = 5_000L
     }
 }
